@@ -11,6 +11,8 @@ import {
   subscribeToPwaInstallPrompt,
 } from '@/services/pwaInstallPrompt';
 
+import AndroidApk from './AndroidApk';
+
 type InstallState = 'preparing' | 'ready' | 'installing' | 'accepted' | 'installed' | 'dismissed' | 'unsupported' | 'unavailable';
 
 startPwaInstallPromptCapture();
@@ -161,12 +163,16 @@ export default function DownloadPage() {
             />
           </h1>
           <p className="download-description">{t('download.description')}</p>
-          <AnimateButton className="download-install-button" disabled={installDisabled} leadingIcon={<AndroidIcon />} onClick={() => void install()} size="lg" variant="primary">
-            {buttonLabel}
-          </AnimateButton>
-          <p className="download-install-status" aria-live="polite">
-            {statusMessage}
-          </p>
+          <AndroidApk />
+          <div className="download-web-install">
+            <p className="download-web-label">{t('download.webInstallLabel')}</p>
+            <AnimateButton className="download-pwa-button" disabled={installDisabled} leadingIcon={<AndroidIcon />} onClick={() => void install()} size="md" variant="secondary">
+              {buttonLabel}
+            </AnimateButton>
+            <p className="download-install-status" aria-live="polite">
+              {statusMessage}
+            </p>
+          </div>
         </motion.div>
         <motion.div
           className="download-preview"

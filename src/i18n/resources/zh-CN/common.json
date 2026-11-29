@@ -212,8 +212,15 @@
     "reader": "阅读"
   },
   "download": {
+    "webInstallLabel": "将网页版添加到主屏幕",
+    "androidGithub": "GitHub 发行记录",
+    "androidUnavailable": "国内下载暂不可用。",
+    "androidLoading": "正在获取 Android 版本…",
+    "androidRequirements": "Android 7.0 及以上",
+    "androidPreview": "{{version}} 预览版",
+    "androidApk": "国内下载 Android APK",
     "title": "把芥子环装进手机",
-    "description": "安装到 Android 主屏幕，直接进入里世界。",
+    "description": "下载安装芥子环 Android 应用，也可以将网页版添加到主屏幕。",
     "installRinspace": "安装芥子环",
     "installing": "正在安装…",
     "openRinspace": "打开芥子环",

@@ -118,6 +118,34 @@
   font-size: 0.78rem;
 }
 
+.download-apk-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.download-release-link {
+  display: inline-block;
+  margin-block-start: 0.55rem;
+  color: var(--rin-accent);
+  font-size: 0.86rem;
+}
+
+.download-web-install {
+  margin-block-start: 1.1rem;
+}
+
+.download-web-label {
+  margin: 0 0 0.45rem;
+  color: var(--rin-ink-muted);
+  font-size: 0.88rem;
+}
+
+.download-pwa-button .rin-animate-button__icon {
+  inline-size: 1.7rem;
+}
+
 .download-preview {
   position: relative;
   display: grid;
