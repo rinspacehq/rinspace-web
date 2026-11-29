@@ -212,8 +212,15 @@
     "reader": "Reader"
   },
   "download": {
+    "webInstallLabel": "Add the web app to your home screen",
+    "androidGithub": "GitHub releases",
+    "androidUnavailable": "The local download is temporarily unavailable.",
+    "androidLoading": "Loading the Android release…",
+    "androidRequirements": "Android 7.0 or later",
+    "androidPreview": "{{version}} preview",
+    "androidApk": "Download Android APK",
     "title": "Put Rinspace on your phone",
-    "description": "Add it to your Android home screen and open directly into the inner world.",
+    "description": "Install the Rinspace Android app or add the web app to your home screen.",
     "installRinspace": "Install Rinspace",
     "installing": "Installing…",
     "openRinspace": "Open Rinspace",

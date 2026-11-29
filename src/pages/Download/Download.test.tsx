@@ -185,3 +185,27 @@ describe('Android download page', () => {
     }
   });
 });
+
+it('prefers a verified local APK and keeps the GitHub release link available', async () => {
+  setUserAgent(androidChromeUserAgent);
+  const valid = {
+    tag: 'v0.2.1-preview.1', prerelease: true, packageName: 'com.rinspace.app',
+    version: '0.2.1', versionCode: 4, size: 86_271_341,
+    source: 'f'.repeat(40), asset: 'rinspace-app-0.2.1.apk', sha256: 'e'.repeat(64),
+    signingCertificateSha256: '3bab2ee7dc1d11c28c004434cae4d457ab52dcbfff0e63bf1fce4f9f433de726',
+    download: 'https://wrong-origin.example/update.apk',
+  };
+  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ schemaVersion: 1, releases: [valid] })));
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    render(<DownloadPage />);
+    const link = await screen.findByRole('link', { name: '国内下载 Android APK' });
+    expect(link.getAttribute('href')).toMatch(/^\/download\/android\/releases\/v0\.2\.1-preview\.1\/rinspace-app-0\.2\.1\.apk$/);
+    expect(screen.getByRole('link', { name: 'GitHub 发行记录' }).getAttribute('href')).toBe(
+      'https://github.com/rinspacehq/rinspace-app/releases/tag/v0.2.1-preview.1',
+    );
+  } finally {
+    vi.unstubAllGlobals();
+    if (originalUserAgent) Object.defineProperty(navigator, 'userAgent', originalUserAgent);
+  }
+});
