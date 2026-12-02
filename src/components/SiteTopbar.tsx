@@ -44,6 +44,7 @@ import AvatarName from "@/components/AvatarName";
 import { MathInline } from "@/components/MathText";
 import TopbarSessionPlaceholder from "@/components/TopbarSessionPlaceholder";
 import LocalAuthorizationDialog from "@/components/LocalAuthorizationDialog";
+import LoginPasswordField from "@/components/LoginPasswordField";
 import {
   RinspacePhoneAuthDialog,
   RinspaceTopbarActionBar,
@@ -64,8 +65,11 @@ import { typstCreationEnabled } from "@/features/publish/typstFeature";
 import TweetComposerDialog from "@/features/tweets/TweetComposerDialog";
 import {
   completePhoneOtp,
+  completePasswordLogin,
   getSessionPresentation,
   getStoredSession,
+  IdentityHttpError,
+  isPasswordLoginAvailable,
   logoutCurrentSession,
   sendPhoneOtp,
   type RinspaceUser,
@@ -233,6 +237,34 @@ export default function SiteTopbar({
   const [authBusy, setAuthBusy] = useState(false);
   const [authStatus, setAuthStatus] = useState("");
   const [authError, setAuthError] = useState("");
+  const [passwordAvailable, setPasswordAvailable] = useState(false);
+  const [authMethod, setAuthMethod] = useState<"sms" | "password">("sms");
+  const [authPassword, setAuthPassword] = useState("");
+  const [recoverPassword, setRecoverPassword] = useState(false);
+  const [authResendAt, setAuthResendAt] = useState(0);
+  const [authClock, setAuthClock] = useState(0);
+  const authSubmission = useRef(false);
+  const passwordMode = passwordAvailable && authMethod === "password";
+  const resendIn = Math.max(0, Math.ceil((authResendAt - authClock) / 1000));
+
+  useEffect(() => {
+    if (!authDialogOpen) return;
+    let cancelled = false;
+    void isPasswordLoginAvailable(true).then((available) => {
+      if (!cancelled) setPasswordAvailable(available);
+    }).catch(() => {
+      if (!cancelled) setPasswordAvailable(false);
+    });
+    return () => { cancelled = true; };
+  }, [authDialogOpen]);
+
+  useEffect(() => {
+    if (!authDialogOpen || !authResendAt) return;
+    const tick = () => setAuthClock(Date.now());
+    tick();
+    const interval = window.setInterval(tick, 1000);
+    return () => window.clearInterval(interval);
+  }, [authDialogOpen, authResendAt]);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const [publishDialogMode, setPublishDialogMode] =
     useState<PublishDialogMode>("blog");
@@ -614,6 +646,10 @@ export default function SiteTopbar({
     setAuthStatus("");
     setAuthCode("");
     setAuthChallenge(null);
+    setAuthPassword("");
+    setAuthMethod("sms");
+    setRecoverPassword(false);
+    setAuthResendAt(0);
   };
 
   const openPublishDialog = (mode: PublishDialogMode) => {
@@ -649,33 +685,116 @@ export default function SiteTopbar({
 
   const submitPhoneOtp = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    await requestPhoneCode();
+  };
+
+  const changeAuthPhone = (phone: string) => {
+    if (normalizePhone(phone) !== normalizePhone(authPhone)) {
+      setAuthChallenge(null);
+      setAuthCode("");
+      setAuthResendAt(0);
+      setAuthStatus("");
+      setAuthError("");
+    }
+    setAuthPhone(phone);
+  };
+
+  const switchAuthMethod = (method: "sms" | "password", recovery = false) => {
+    if (authSubmission.current || (authMethod === method && recoverPassword === recovery)) return;
+    setAuthMethod(method);
+    setRecoverPassword(recovery);
+    setAuthCode("");
+    setAuthPassword("");
+    setAuthError("");
+    setAuthStatus(recovery ? tAuth("password.recoveryPrompt") : "");
+  };
+
+  const requestPhoneCode = async () => {
+    if (authSubmission.current || Date.now() < authResendAt) return;
     const normalizedPhone = normalizePhone(authPhone);
     if (!isMainlandPhone(normalizedPhone)) {
       setAuthError(tAuth("validation.mainlandPhone"));
       return;
     }
+    authSubmission.current = true;
     setAuthBusy(true);
     setAuthError("");
     setAuthStatus("");
     try {
-      const challenge = await sendPhoneOtp(normalizedPhone);
+      const challenge = await sendPhoneOtp(normalizedPhone, recoverPassword);
       setAuthChallenge(challenge);
       setAuthCode("");
       setAuthPhone(normalizedPhone);
+      const now = Date.now();
+      setAuthClock(now);
+      setAuthResendAt(now + (challenge.retryAfter || 60) * 1000);
       setAuthStatus(
-        challenge.isUser ? tAuth("status.existing") : tAuth("status.new"),
+        recoverPassword || challenge.isUser ? tAuth("status.existing") : tAuth("status.new"),
       );
     } catch (error) {
-      setAuthError(messageFromError(error, "authentication.otpSendFailed"));
+      setAuthError(recoverPassword ? tAuth("password.recoveryFailed") : messageFromError(error, "authentication.otpSendFailed"));
     } finally {
+      authSubmission.current = false;
+      setAuthBusy(false);
+    }
+  };
+
+  const finishAuthDialog = async (recovery = false) => {
+    await refreshSession();
+    await onSessionChange?.();
+    setAuthDialogOpen(false);
+    setAuthPhone("");
+    setAuthPassword("");
+    setAuthCode("");
+    setAuthChallenge(null);
+    setAuthResendAt(0);
+    setAuthMethod("sms");
+    setRecoverPassword(false);
+    if (recovery && !/^\/(?:git-auth|local-client|auth|rinspace\/auth)(?:\/|$)/.test(location.pathname)) {
+      navigate("/settings#login-password", {
+        state: { passwordReturn: location.pathname + location.search + (location.hash === "#login" ? "" : location.hash) },
+      });
+    }
+  };
+
+  const submitPasswordLogin = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (authSubmission.current) return;
+    const phone = normalizePhone(authPhone);
+    if (!isMainlandPhone(phone)) {
+      setAuthError(tAuth("validation.mainlandPhone"));
+      return;
+    }
+    if (!authPassword) {
+      setAuthError(tAuth("password.required"));
+      return;
+    }
+    authSubmission.current = true;
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      if (!await completePasswordLogin(phone, authPassword)) throw new Error("login not restored");
+      await finishAuthDialog();
+    } catch (error) {
+      const code = error instanceof IdentityHttpError ? error.code : "";
+      setAuthError(tAuth(code === "password.invalid" ? "password.invalid"
+        : code === "rate_limited" || code === "password.captcha_required" ? "password.limited"
+        : "password.unavailable"));
+    } finally {
+      authSubmission.current = false;
       setAuthBusy(false);
     }
   };
 
   const submitPhoneLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (authSubmission.current) return;
     if (!authChallenge) {
       await submitPhoneOtp(event);
+      return;
+    }
+    if (authChallenge.expiresAt && Date.now() >= authChallenge.expiresAt) {
+      setAuthError(tAuth("password.codeExpired"));
       return;
     }
     const normalizedCode = authCode.trim();
@@ -683,20 +802,17 @@ export default function SiteTopbar({
       setAuthError(tAuth("validation.code"));
       return;
     }
+    authSubmission.current = true;
     setAuthBusy(true);
     setAuthError("");
     setAuthStatus("");
     try {
-      await completePhoneOtp(authChallenge, normalizedCode);
-      await refreshSession();
-      await onSessionChange?.();
-      setAuthDialogOpen(false);
-      setAuthPhone("");
-      setAuthCode("");
-      setAuthChallenge(null);
+      await completePhoneOtp(authChallenge, normalizedCode, recoverPassword);
+      await finishAuthDialog(recoverPassword);
     } catch (error) {
-      setAuthError(messageFromError(error, "authentication.signInFailed"));
+      setAuthError(recoverPassword ? tAuth("password.recoveryFailed") : messageFromError(error, "authentication.signInFailed"));
     } finally {
+      authSubmission.current = false;
       setAuthBusy(false);
     }
   };
@@ -1146,9 +1262,43 @@ export default function SiteTopbar({
           busy={authBusy}
           phone={authPhone}
           code={authCode}
-          challenge={Boolean(authChallenge)}
+          challenge={!passwordMode && Boolean(authChallenge)}
           error={authError}
           status={authStatus}
+          methodOptions={passwordAvailable ? (
+            <div className="phone-auth-methods" role="group" aria-label={tAuth("password.method")}>
+              <button type="button" disabled={authBusy} aria-pressed={!passwordMode} onClick={() => switchAuthMethod("sms")}>
+                {tAuth("password.smsLogin")}
+              </button>
+              <button type="button" disabled={authBusy} aria-pressed={passwordMode} onClick={() => switchAuthMethod("password")}>
+                {tAuth("password.passwordLogin")}
+              </button>
+            </div>
+          ) : undefined}
+          passwordField={passwordMode ? (
+            <>
+              <LoginPasswordField
+                id="rinspace-login-password"
+                value={authPassword}
+                onChange={setAuthPassword}
+                label={tAuth("password.field")}
+                showLabel={tAuth("password.show")}
+                hideLabel={tAuth("password.hide")}
+                autoComplete="current-password"
+                disabled={authBusy}
+              />
+              <button type="button" disabled={authBusy} className="phone-auth-forgot" onClick={() => switchAuthMethod("sms", true)}>
+                {tAuth("password.forgot")}
+              </button>
+            </>
+          ) : undefined}
+          resendAction={!passwordMode && authChallenge ? (
+            <button type="button" className="auth-dialog-link rin-auth-dialog__link" disabled={authBusy || resendIn > 0}
+              onClick={() => void requestPhoneCode()}>
+              {resendIn > 0 ? tAuth("password.resendIn", { seconds: resendIn }) : tAuth("password.resend")}
+            </button>
+          ) : undefined}
+          submitLabel={passwordMode ? tAuth("password.signIn") : undefined}
           labels={{
             title: tAuth("title"),
             close: tAuth("close"),
@@ -1162,15 +1312,16 @@ export default function SiteTopbar({
             sendCode: tAuth("sendCode"),
           }}
           onClose={closeAuthDialog}
-          onPhoneChange={setAuthPhone}
+          onPhoneChange={changeAuthPhone}
           onCodeChange={setAuthCode}
           onChangePhone={() => {
             setAuthChallenge(null);
+            setAuthResendAt(0);
             setAuthCode("");
             setAuthStatus("");
             setAuthError("");
           }}
-          onSubmit={authChallenge ? submitPhoneLogin : submitPhoneOtp}
+          onSubmit={passwordMode ? submitPasswordLogin : authChallenge ? submitPhoneLogin : submitPhoneOtp}
         />
       )}
     </>

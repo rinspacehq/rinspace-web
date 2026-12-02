@@ -8,6 +8,7 @@ import SiteTopbar from '@/components/SiteTopbarShell';
 import LoadingState from '@/components/LoadingState';
 import CodeRecoveryCenter from '@/components/CodeRecoveryCenter';
 import IdentitySecurityCenter from '@/components/IdentitySecurityCenter';
+import LoginPasswordSettings from '@/components/LoginPasswordSettings';
 import { i18n, normalizeLanguagePreference } from '@/i18n';
 import { useLanguage } from '@/i18n/LanguageProvider';
 import { useFeatureTranslation } from '@/i18n/useFeatureTranslation';
@@ -151,6 +152,7 @@ function SettingsPage() {
               </div>
             </Form>
 
+            <LoginPasswordSettings key={currentUser.id} />
             <IdentitySecurityCenter />
 
             <CodeRecoveryCenter />

@@ -2,3 +2,63 @@
   width: min(100%, 960px);
   margin-inline: auto;
 }
+
+.login-password-settings {
+  display: grid;
+  gap: 1rem;
+  scroll-margin-block: 5rem;
+}
+
+.login-password-settings h2,
+.login-password-settings p {
+  margin: 0;
+}
+
+.login-password-settings h2 {
+  font-size: inherit;
+}
+
+.login-password-settings-row,
+.login-password-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.login-password-settings-row {
+  justify-content: space-between;
+}
+
+.login-password-settings-form {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 28rem;
+}
+
+.login-password-settings-code {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.4rem 0.5rem;
+  align-items: end;
+}
+
+.login-password-settings-code label {
+  grid-column: 1 / -1;
+}
+
+.login-password-settings input {
+  min-width: 0;
+  min-height: 2.5rem;
+  padding-block: 0.375rem;
+  padding-inline-start: 0.65rem;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.login-password-settings-error {
+  color: var(--rin-color-danger, #b23232);
+}

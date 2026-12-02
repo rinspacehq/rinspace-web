@@ -40,6 +40,7 @@ export type OtpChallenge = {
   phoneNumber: string;
   isUser: boolean;
   retryAfter?: number;
+  expiresAt?: number;
 };
 
 export type RinspaceUser = {
@@ -55,6 +56,7 @@ export type RinspaceUser = {
 
 type SessionEnvelope = {
   status?: SessionPresentation;
+  passwordLoginEnabled?: boolean;
   canRefresh?: boolean;
   csrfToken?: string;
   expiresAt?: string;
@@ -115,7 +117,7 @@ type SessionHint = {
   identityVersion?: number;
 };
 
-class IdentityHttpError extends Error {
+export class IdentityHttpError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
@@ -346,11 +348,11 @@ function applyEnvelope(envelope: SessionEnvelope) {
   return user;
 }
 
-async function identityFetch(path: string, init: RequestInit = {}) {
+async function identityFetch(path: string, init: RequestInit = {}, timeoutMs = authRequestTimeoutMs) {
   const controller = new AbortController();
   const timeout = window.setTimeout(
     () => controller.abort(),
-    authRequestTimeoutMs,
+    timeoutMs,
   );
   try {
     return await fetch(`${identityBase}${path}`, {
@@ -501,6 +503,7 @@ async function postIdentity(
   body: Record<string, unknown>,
   csrfToken: string,
   additionalHeaders: Record<string, string> = {},
+  timeoutMs = authRequestTimeoutMs,
 ) {
   const response = await identityFetch(path, {
     method: "POST",
@@ -511,7 +514,7 @@ async function postIdentity(
       ...additionalHeaders,
     },
     body: JSON.stringify(body),
-  });
+  }, timeoutMs);
   return decodeEnvelope(response);
 }
 
@@ -786,7 +789,7 @@ async function cloudBaseAuthMutation(path: string, body: Record<string, unknown>
   }
 }
 
-export async function sendPhoneOtp(phone: string): Promise<OtpChallenge> {
+export async function sendPhoneOtp(phone: string, recovery = false): Promise<OtpChallenge> {
   const envelope = await getSessionEnvelope();
   if (
     !envelope.csrfToken ||
@@ -794,24 +797,25 @@ export async function sendPhoneOtp(phone: string): Promise<OtpChallenge> {
   ) {
     throw new Error("当前状态不能开始手机号核验。");
   }
-  return sendCloudBasePhoneOtp(phone);
+  return sendCloudBasePhoneOtp(phone, recovery ? "USER" : "ANY");
 }
 
-export async function sendCloudBasePhoneOtp(phone: string): Promise<OtpChallenge> {
+export async function sendCloudBasePhoneOtp(phone: string, target: "USER" | "ANY" = "ANY"): Promise<OtpChallenge> {
   const digits = phone.replace(/\s+/g, "");
   if (!/^1[0-9]{10}$/.test(digits)) throw new Error("请输入有效的中国大陆手机号。");
   const phoneNumber = `+86${digits}`;
-  const result = await cloudBaseAuthMutation("/verification", { phone_number: `+86 ${digits}`, target: "ANY" });
+  const result = await cloudBaseAuthMutation("/verification", { phone_number: `+86 ${digits}`, target });
   if (typeof result.verification_id !== "string" || !result.verification_id) throw new Error("验证码请求缺少 verification_id。");
   return {
     verificationId: result.verification_id,
     phoneNumber,
     isUser: result.is_user === true,
     retryAfter: 60,
+    expiresAt: Date.now() + (typeof result.expires_in === "number" && result.expires_in > 0 ? result.expires_in : 600) * 1000,
   };
 }
 
-export async function completePhoneOtp(challenge: OtpChallenge, token: string) {
+export async function completePhoneOtp(challenge: OtpChallenge, token: string, recovery = false) {
   const envelope = currentEnvelope || (await getSessionEnvelope());
   if (!envelope.csrfToken)
     throw new Error("登录核验状态已过期，请重新发送验证码。");
@@ -824,7 +828,7 @@ export async function completePhoneOtp(challenge: OtpChallenge, token: string) {
   }
   try {
     await postIdentity(
-      "/cloudbase/exchange",
+      recovery ? "/password/recovery/exchange" : "/cloudbase/exchange",
       { verificationToken: verified.verification_token, phone: challenge.phoneNumber, isUser: challenge.isUser, requestId, clientLabel: browserClientLabel() },
       envelope.csrfToken,
     );
@@ -838,12 +842,30 @@ export async function completePhoneOtp(challenge: OtpChallenge, token: string) {
     }
     throw error;
   }
+  return refreshAfterLogin();
+}
+
+async function refreshAfterLogin() {
   currentUserRequest = null;
   currentEnvelope = null;
   currentState = "restoring";
   const user = await getCurrentAuthUser();
   publishState(user ? "authenticated" : "anonymous");
   return user;
+}
+
+export async function isPasswordLoginAvailable(refresh = false) {
+  const envelope = refresh || !currentEnvelope ? await getSessionEnvelope() : currentEnvelope;
+  return envelope.passwordLoginEnabled === true;
+}
+
+export async function completePasswordLogin(phone: string, password: string) {
+  const envelope = currentEnvelope || await getSessionEnvelope();
+  if (!envelope.csrfToken || (envelope.status !== "anonymous" && envelope.status !== "revoked")) return null;
+  await postIdentity("/password/login", {
+    phone, password, requestId: createOpaqueID("password"), clientLabel: browserClientLabel(),
+  }, envelope.csrfToken, {}, 16_000);
+  return refreshAfterLogin();
 }
 
 function admissionHeader(proof: string) {
@@ -948,6 +970,7 @@ async function identityMutation(
   path: string,
   method: "POST" | "DELETE",
   body: Record<string, unknown>,
+  timeoutMs = authRequestTimeoutMs,
 ) {
   const envelope = await authenticatedEnvelope();
   const response = await identityFetch(path, {
@@ -958,8 +981,40 @@ async function identityMutation(
       "x-device-id": getDeviceId(),
     },
     body: JSON.stringify(body),
-  });
+  }, timeoutMs);
   return decodeEnvelope(response);
+}
+
+export type PasswordSettingsStatus = {
+  enabled: boolean;
+  phone?: string;
+  change?: "pending" | "verifying" | "saving" | "completed" | "failed";
+};
+
+export type PasswordSettingsChallenge = {
+  id: string;
+  expiresAt: string;
+  retryAfter: number;
+};
+
+export async function getPasswordSettingsStatus(challengeId?: string): Promise<PasswordSettingsStatus> {
+  await authenticatedEnvelope();
+  const query = challengeId ? `?challengeId=${encodeURIComponent(challengeId)}` : "";
+  const status = await decodeEnvelope(await identityFetch(`/password${query}`)) as Partial<PasswordSettingsStatus>;
+  if (typeof status.enabled !== "boolean") throw new Error("登录密码状态返回格式异常。");
+  return status as PasswordSettingsStatus;
+}
+
+export async function startPasswordSettingsChallenge(): Promise<PasswordSettingsChallenge> {
+  const challenge = await identityMutation("/password/challenges", "POST", {}, 16_000) as Partial<PasswordSettingsChallenge>;
+  if (typeof challenge.id !== "string" || typeof challenge.expiresAt !== "string" || typeof challenge.retryAfter !== "number") {
+    throw new Error("登录密码验证码返回格式异常。");
+  }
+  return challenge as PasswordSettingsChallenge;
+}
+
+export async function saveLoginPassword(challengeId: string, code: string, password: string) {
+  await identityMutation(`/password/challenges/${encodeURIComponent(challengeId)}/confirm`, "POST", { code, password }, 26_000);
 }
 
 function checkedItems<T>(value: SessionEnvelope, check: (item: unknown) => item is T) {

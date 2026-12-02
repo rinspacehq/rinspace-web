@@ -1938,7 +1938,7 @@ packages:
 
   '@rinspacehq/embedpdf-snippet@https://github.com/rinspacehq/embed-pdf-viewer/releases/download/v2.15.1-rinspace.15/rinspacehq-embedpdf-snippet-2.15.1-rinspace.15.tgz':
     resolution: {integrity: sha512-442LIHmgleLsz8HW6NttGihgJBXfLwicWULWeM/tgkxp/zq0vCdwCAvtw6bqPwsjTLbVggyBtxdqLbIiuUxnYg==, tarball: https://github.com/rinspacehq/embed-pdf-viewer/releases/download/v2.15.1-rinspace.15/rinspacehq-embedpdf-snippet-2.15.1-rinspace.15.tgz}
-    version: 2.15.1-rinspace.14
+    version: 2.15.1-rinspace.15
 
   '@rinspacehq/markdown-writer@https://github.com/rinspacehq/rinspace-editor-markdown/releases/download/v0.3.5/rinspacehq-markdown-writer-0.3.5.tgz':
     resolution: {integrity: sha512-0uqZQvj1pww4s7XReNxng+BXRJdO+Lq+VA6+32qmpoRGW/xAjJZjK5V9SOhr86VXSrU9K3v26Hessm9JtGnPzw==, tarball: https://github.com/rinspacehq/rinspace-editor-markdown/releases/download/v0.3.5/rinspacehq-markdown-writer-0.3.5.tgz}
