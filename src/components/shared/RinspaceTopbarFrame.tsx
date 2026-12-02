@@ -531,9 +531,7 @@ export interface RinspacePhoneAuthDialogProps {
     title: string;
     close: string;
     phone: string;
-    phonePlaceholder: string;
     code: string;
-    codePlaceholder: string;
     changePhone: string;
     processing: string;
     complete: string;
@@ -681,7 +679,6 @@ export function RinspacePhoneAuthDialog({
                 name={passwordField ? "username" : "tel"}
                 value={phone}
                 disabled={challenge || busy}
-                placeholder={labels.phonePlaceholder}
                 onChange={(event) => {
                   onPhoneChange(event.currentTarget.value);
                 }}
@@ -696,7 +693,6 @@ export function RinspacePhoneAuthDialog({
                   autoComplete="one-time-code"
                   value={code}
                   disabled={busy}
-                  placeholder={labels.codePlaceholder}
                   onChange={(event) => {
                     onCodeChange(event.currentTarget.value);
                   }}
