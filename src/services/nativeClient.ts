@@ -2,6 +2,9 @@ import { authHeaders, getCurrentAuthUser } from './phoneAuth';
 
 export const nativeIssuer = 'https://rinspace.com';
 export const nativeConsentPath = '/local-client/authorize';
+const desktopClient = 'rinspace-local-web';
+export const mobileClient = 'rinspace-mobile-app';
+const mobileRedirect = 'com.rinspace.app://identity';
 export type NativeAuthorizationRequest = Readonly<{
   clientId: string; responseType: string; redirectUri: string; scope: string;
   state: string; codeChallenge: string; codeChallengeMethod: string;
@@ -14,8 +17,10 @@ export function parseNativeAuthorization(search: string): NativeAuthorizationReq
   if ([...params.keys()].length !== requestKeys.length || requestKeys.some(key => params.getAll(key).length !== 1)) return null;
   const input = Object.fromEntries(requestKeys.map(key => [key, params.get(key) || ''])) as Record<typeof requestKeys[number], string>;
   const redirect = /^http:\/\/(?:127\.0\.0\.1|\[::1\]):([1-9][0-9]{0,4})\/rinspace\/callback$/.exec(input.redirectUri);
-  if (input.clientId !== 'rinspace-local-web' || input.responseType !== 'code' || input.scope !== 'outer-world' ||
-      !redirect || Number(redirect[1]) > 65535 || !/^[A-Za-z0-9_-]{43,128}$/.test(input.state) ||
+  const allowedRedirect = input.clientId === mobileClient ? input.redirectUri === mobileRedirect
+    : input.clientId === desktopClient && Boolean(redirect && Number(redirect[1]) <= 65535);
+  if (!allowedRedirect || input.responseType !== 'code' || input.scope !== 'outer-world' ||
+      !/^[A-Za-z0-9_-]{43,128}$/.test(input.state) ||
       input.codeChallengeMethod !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(input.codeChallenge)) return null;
   const encoded = input.codeChallenge.replace(/-/g, '+').replace(/_/g, '/');
   if (btoa(atob(`${encoded}=`)).replace(/=/g, '') !== encoded) return null;
@@ -69,7 +74,7 @@ export async function beginLocalAuthorization() {
   const result: unknown = await response.json();
   if (!record(result) || typeof result.authorizationUrl !== 'string') throw new Error('Invalid authorization URL.');
   const target = new URL(result.authorizationUrl);
-  if (target.origin !== nativeIssuer || target.pathname !== nativeConsentPath || target.hash || !parseNativeAuthorization(target.search)) throw new Error('Invalid authorization URL.');
+  if (target.origin !== nativeIssuer || target.pathname !== nativeConsentPath || target.hash || parseNativeAuthorization(target.search)?.clientId !== desktopClient) throw new Error('Invalid authorization URL.');
   return target.href;
 }
 
