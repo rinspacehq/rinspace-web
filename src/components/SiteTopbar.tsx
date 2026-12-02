@@ -24,6 +24,7 @@ import {
 import { useAnnouncementAccess } from '@/features/announcements/useAnnouncementAccess';
 import { publicEnv } from "@/app/config/env";
 import { useTheme } from "@/app/providers/ThemeProvider";
+import { subscribeToMediaQuery } from "@/utils/mediaQuery";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -45,6 +46,7 @@ import { MathInline } from "@/components/MathText";
 import TopbarSessionPlaceholder from "@/components/TopbarSessionPlaceholder";
 import LocalAuthorizationDialog from "@/components/LocalAuthorizationDialog";
 import LoginPasswordField from "@/components/LoginPasswordField";
+import QRLoginPanel from "@/components/QRLoginPanel";
 import {
   RinspacePhoneAuthDialog,
   RinspaceTopbarActionBar,
@@ -70,6 +72,7 @@ import {
   getStoredSession,
   IdentityHttpError,
   isPasswordLoginAvailable,
+  isQRLoginAvailable,
   logoutCurrentSession,
   sendPhoneOtp,
   type RinspaceUser,
@@ -238,6 +241,9 @@ export default function SiteTopbar({
   const [authStatus, setAuthStatus] = useState("");
   const [authError, setAuthError] = useState("");
   const [passwordAvailable, setPasswordAvailable] = useState(false);
+  const [qrAvailable, setQRAvailable] = useState(false);
+  const [qrMode, setQRMode] = useState(false);
+  const [wideAuthDialog, setWideAuthDialog] = useState(false);
   const [authMethod, setAuthMethod] = useState<"sms" | "password">("sms");
   const [authPassword, setAuthPassword] = useState("");
   const [recoverPassword, setRecoverPassword] = useState(false);
@@ -249,11 +255,23 @@ export default function SiteTopbar({
 
   useEffect(() => {
     if (!authDialogOpen) return;
+    const width = window.matchMedia("(min-width: 721px)");
+    setWideAuthDialog(width.matches);
+    return subscribeToMediaQuery(width, (event) => setWideAuthDialog(event.matches));
+  }, [authDialogOpen]);
+
+  useEffect(() => {
+    if (!authDialogOpen) return;
     let cancelled = false;
-    void isPasswordLoginAvailable(true).then((available) => {
+    void isPasswordLoginAvailable(true).then(async (available) => {
       if (!cancelled) setPasswordAvailable(available);
+      const qr = await isQRLoginAvailable();
+      if (!cancelled) setQRAvailable(qr);
     }).catch(() => {
-      if (!cancelled) setPasswordAvailable(false);
+      if (!cancelled) {
+        setPasswordAvailable(false);
+        setQRAvailable(false);
+      }
     });
     return () => { cancelled = true; };
   }, [authDialogOpen]);
@@ -648,6 +666,7 @@ export default function SiteTopbar({
     setAuthChallenge(null);
     setAuthPassword("");
     setAuthMethod("sms");
+    setQRMode(false);
     setRecoverPassword(false);
     setAuthResendAt(0);
   };
@@ -700,7 +719,9 @@ export default function SiteTopbar({
   };
 
   const switchAuthMethod = (method: "sms" | "password", recovery = false) => {
-    if (authSubmission.current || (authMethod === method && recoverPassword === recovery)) return;
+    if (authSubmission.current) return;
+    setQRMode(false);
+    if (authMethod === method && recoverPassword === recovery) return;
     setAuthMethod(method);
     setRecoverPassword(recovery);
     setAuthCode("");
@@ -749,6 +770,7 @@ export default function SiteTopbar({
     setAuthChallenge(null);
     setAuthResendAt(0);
     setAuthMethod("sms");
+    setQRMode(false);
     setRecoverPassword(false);
     if (recovery && !/^\/(?:git-auth|local-client|auth|rinspace\/auth)(?:\/|$)/.test(location.pathname)) {
       navigate("/settings#login-password", {
@@ -1265,15 +1287,22 @@ export default function SiteTopbar({
           challenge={!passwordMode && Boolean(authChallenge)}
           error={authError}
           status={authStatus}
-          methodOptions={passwordAvailable ? (
+          methodOptions={passwordAvailable || (qrAvailable && !wideAuthDialog) ? (
             <div className="phone-auth-methods" role="group" aria-label={tAuth("password.method")}>
-              <button type="button" disabled={authBusy} aria-pressed={!passwordMode} onClick={() => switchAuthMethod("sms")}>
+              <button type="button" disabled={authBusy} aria-pressed={!passwordMode && (wideAuthDialog || !qrMode)} onClick={() => switchAuthMethod("sms")}>
                 {tAuth("password.smsLogin")}
               </button>
-              <button type="button" disabled={authBusy} aria-pressed={passwordMode} onClick={() => switchAuthMethod("password")}>
+              {passwordAvailable && <button type="button" disabled={authBusy} aria-pressed={passwordMode && (wideAuthDialog || !qrMode)} onClick={() => switchAuthMethod("password")}>
                 {tAuth("password.passwordLogin")}
-              </button>
+              </button>}
+              {qrAvailable && !wideAuthDialog && <button type="button" disabled={authBusy} aria-pressed={qrMode} onClick={() => setQRMode(true)}>
+                {tAuth("qr.method")}
+              </button>}
             </div>
+          ) : undefined}
+          qrPlacement={qrAvailable && wideAuthDialog ? "side" : qrAvailable && qrMode ? "only" : undefined}
+          qrContent={qrAvailable && (wideAuthDialog || qrMode) ? (
+            <QRLoginPanel showHeading={wideAuthDialog} onComplete={finishAuthDialog} />
           ) : undefined}
           passwordField={passwordMode ? (
             <>

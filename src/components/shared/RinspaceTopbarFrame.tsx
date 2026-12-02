@@ -522,6 +522,8 @@ export interface RinspacePhoneAuthDialogProps {
   error: string;
   status: string;
   methodOptions?: ReactNode;
+  qrContent?: ReactNode;
+  qrPlacement?: "side" | "only";
   passwordField?: ReactNode;
   resendAction?: ReactNode;
   submitLabel?: string;
@@ -553,6 +555,8 @@ export function RinspacePhoneAuthDialog({
   error,
   status,
   methodOptions,
+  qrContent,
+  qrPlacement,
   passwordField,
   resendAction,
   submitLabel,
@@ -596,7 +600,7 @@ export function RinspacePhoneAuthDialog({
         dialog.current?.querySelectorAll<HTMLElement>(
           'button:not(:disabled), input:not(:disabled), [href], [tabindex]:not([tabindex="-1"])',
         ) ?? [],
-      );
+      ).filter((element) => !element.closest("[hidden]"));
       const first = focusable[0];
       const last = focusable.at(-1);
       if (event.shiftKey && document.activeElement === first) {
@@ -635,7 +639,7 @@ export function RinspacePhoneAuthDialog({
       />
       <motion.section
         ref={dialog}
-        className="auth-dialog rin-auth-dialog"
+        className={`auth-dialog rin-auth-dialog${qrPlacement === "side" ? " rin-auth-dialog--split" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="rinspace-auth-dialog-title"
@@ -663,80 +667,80 @@ export function RinspacePhoneAuthDialog({
             </svg>
           </motion.button>
         </div>
-        <form
-          className="auth-dialog-form rin-auth-dialog__form"
-          onSubmit={onSubmit}
-        >
+        <div className="rin-auth-dialog__body">
           {methodOptions}
-          <label>
-            <span>{labels.phone}</span>
-            <input
-              ref={phoneInput}
-              type="tel"
-              inputMode="tel"
-              autoComplete={passwordField ? "username" : "tel"}
-              name={passwordField ? "username" : "tel"}
-              value={phone}
-              disabled={challenge || busy}
-              placeholder={labels.phonePlaceholder}
-              onChange={(event) => {
-                onPhoneChange(event.currentTarget.value);
-              }}
-            />
-          </label>
-          {passwordField || (challenge ? (
+          {qrContent}
+          <form className="auth-dialog-form rin-auth-dialog__form" hidden={qrPlacement === "only"} onSubmit={onSubmit}>
             <label>
-              <span>{labels.code}</span>
+              <span>{labels.phone}</span>
               <input
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                value={code}
-                disabled={busy}
-                placeholder={labels.codePlaceholder}
+                ref={phoneInput}
+                type="tel"
+                inputMode="tel"
+                autoComplete={passwordField ? "username" : "tel"}
+                name={passwordField ? "username" : "tel"}
+                value={phone}
+                disabled={challenge || busy}
+                placeholder={labels.phonePlaceholder}
                 onChange={(event) => {
-                  onCodeChange(event.currentTarget.value);
+                  onPhoneChange(event.currentTarget.value);
                 }}
               />
             </label>
-          ) : null)}
-          {error ? (
-            <p
-              className="auth-dialog-error rin-auth-dialog__error"
-              role="alert"
-            >
-              {error}
-            </p>
-          ) : null}
-          {status ? (
-            <p
-              className="auth-dialog-status rin-auth-dialog__status"
-              role="status"
-            >
-              {status}
-            </p>
-          ) : null}
-          <div className="auth-dialog-actions rin-auth-dialog__actions">
-            {resendAction}
-            {challenge ? (
-              <motion.button
-                type="button"
-                className="auth-dialog-link rin-auth-dialog__link"
-                disabled={busy}
-                onClick={onChangePhone}
+            {passwordField || (challenge ? (
+              <label>
+                <span>{labels.code}</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={code}
+                  disabled={busy}
+                  placeholder={labels.codePlaceholder}
+                  onChange={(event) => {
+                    onCodeChange(event.currentTarget.value);
+                  }}
+                />
+              </label>
+            ) : null)}
+            {error ? (
+              <p
+                className="auth-dialog-error rin-auth-dialog__error"
+                role="alert"
               >
-                {labels.changePhone}
-              </motion.button>
+                {error}
+              </p>
             ) : null}
-            <motion.button type="submit" disabled={busy}>
-              {busy
-                ? labels.processing
-                : submitLabel || (challenge
-                  ? labels.complete
-                  : labels.sendCode)}
-            </motion.button>
-          </div>
-        </form>
+            {status ? (
+              <p
+                className="auth-dialog-status rin-auth-dialog__status"
+                role="status"
+              >
+                {status}
+              </p>
+            ) : null}
+            <div className="auth-dialog-actions rin-auth-dialog__actions">
+              {resendAction}
+              {challenge ? (
+                <motion.button
+                  type="button"
+                  className="auth-dialog-link rin-auth-dialog__link"
+                  disabled={busy}
+                  onClick={onChangePhone}
+                >
+                  {labels.changePhone}
+                </motion.button>
+              ) : null}
+              <motion.button type="submit" disabled={busy}>
+                {busy
+                  ? labels.processing
+                  : submitLabel || (challenge
+                    ? labels.complete
+                    : labels.sendCode)}
+              </motion.button>
+            </div>
+          </form>
+        </div>
       </motion.section>
     </>,
     document.body,
