@@ -24,6 +24,7 @@ import {
 import { useAnnouncementAccess } from '@/features/announcements/useAnnouncementAccess';
 import { publicEnv } from "@/app/config/env";
 import { useTheme } from "@/app/providers/ThemeProvider";
+import { subscribeToMediaQuery } from "@/utils/mediaQuery";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -242,6 +243,7 @@ export default function SiteTopbar({
   const [passwordAvailable, setPasswordAvailable] = useState(false);
   const [qrAvailable, setQRAvailable] = useState(false);
   const [qrMode, setQRMode] = useState(false);
+  const [wideAuthDialog, setWideAuthDialog] = useState(false);
   const [authMethod, setAuthMethod] = useState<"sms" | "password">("sms");
   const [authPassword, setAuthPassword] = useState("");
   const [recoverPassword, setRecoverPassword] = useState(false);
@@ -250,6 +252,13 @@ export default function SiteTopbar({
   const authSubmission = useRef(false);
   const passwordMode = passwordAvailable && authMethod === "password";
   const resendIn = Math.max(0, Math.ceil((authResendAt - authClock) / 1000));
+
+  useEffect(() => {
+    if (!authDialogOpen) return;
+    const width = window.matchMedia("(min-width: 721px)");
+    setWideAuthDialog(width.matches);
+    return subscribeToMediaQuery(width, (event) => setWideAuthDialog(event.matches));
+  }, [authDialogOpen]);
 
   useEffect(() => {
     if (!authDialogOpen) return;
@@ -1278,20 +1287,23 @@ export default function SiteTopbar({
           challenge={!passwordMode && Boolean(authChallenge)}
           error={authError}
           status={authStatus}
-          methodOptions={passwordAvailable || qrAvailable ? (
+          methodOptions={passwordAvailable || (qrAvailable && !wideAuthDialog) ? (
             <div className="phone-auth-methods" role="group" aria-label={tAuth("password.method")}>
-              <button type="button" disabled={authBusy} aria-pressed={!passwordMode && !qrMode} onClick={() => switchAuthMethod("sms")}>
+              <button type="button" disabled={authBusy} aria-pressed={!passwordMode && (wideAuthDialog || !qrMode)} onClick={() => switchAuthMethod("sms")}>
                 {tAuth("password.smsLogin")}
               </button>
-              {passwordAvailable && <button type="button" disabled={authBusy} aria-pressed={passwordMode && !qrMode} onClick={() => switchAuthMethod("password")}>
+              {passwordAvailable && <button type="button" disabled={authBusy} aria-pressed={passwordMode && (wideAuthDialog || !qrMode)} onClick={() => switchAuthMethod("password")}>
                 {tAuth("password.passwordLogin")}
               </button>}
-              {qrAvailable && <button type="button" disabled={authBusy} aria-pressed={qrMode} onClick={() => setQRMode(true)}>
+              {qrAvailable && !wideAuthDialog && <button type="button" disabled={authBusy} aria-pressed={qrMode} onClick={() => setQRMode(true)}>
                 {tAuth("qr.method")}
               </button>}
             </div>
           ) : undefined}
-          alternateContent={qrMode ? <QRLoginPanel onComplete={finishAuthDialog} /> : undefined}
+          qrPlacement={qrAvailable && wideAuthDialog ? "side" : qrAvailable && qrMode ? "only" : undefined}
+          qrContent={qrAvailable && (wideAuthDialog || qrMode) ? (
+            <QRLoginPanel showHeading={wideAuthDialog} onComplete={finishAuthDialog} />
+          ) : undefined}
           passwordField={passwordMode ? (
             <>
               <LoginPasswordField

@@ -12,7 +12,7 @@ import type { QRLoginChallenge } from "@/services/phoneAuth";
 
 type State = "loading" | "waiting" | "connecting" | "finishing" | "expired" | "failed" | "limited";
 
-export default function QRLoginPanel({ onComplete }: { onComplete: () => Promise<void> }) {
+export default function QRLoginPanel({ showHeading, onComplete }: { showHeading: boolean; onComplete: () => Promise<void> }) {
   const { t } = useTranslation("auth");
   const latestComplete = useRef(onComplete);
   const [revision, refresh] = useState(0);
@@ -83,6 +83,7 @@ export default function QRLoginPanel({ onComplete }: { onComplete: () => Promise
   const ready = challenge && (state === "waiting" || state === "connecting" || state === "finishing");
   return (
     <div className="rin-auth-qr">
+      {showHeading && <h3>{t("qr.method")}</h3>}
       {ready && <>
         <p>{t("qr.instructions")}</p>
         <QRCodeCanvas
