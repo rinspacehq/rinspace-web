@@ -522,6 +522,7 @@ export interface RinspacePhoneAuthDialogProps {
   error: string;
   status: string;
   methodOptions?: ReactNode;
+  alternateContent?: ReactNode;
   passwordField?: ReactNode;
   resendAction?: ReactNode;
   submitLabel?: string;
@@ -553,6 +554,7 @@ export function RinspacePhoneAuthDialog({
   error,
   status,
   methodOptions,
+  alternateContent,
   passwordField,
   resendAction,
   submitLabel,
@@ -665,9 +667,10 @@ export function RinspacePhoneAuthDialog({
         </div>
         <form
           className="auth-dialog-form rin-auth-dialog__form"
-          onSubmit={onSubmit}
+          onSubmit={alternateContent ? (event) => event.preventDefault() : onSubmit}
         >
           {methodOptions}
+          {alternateContent ?? <>
           <label>
             <span>{labels.phone}</span>
             <input
@@ -736,6 +739,7 @@ export function RinspacePhoneAuthDialog({
                   : labels.sendCode)}
             </motion.button>
           </div>
+          </>}
         </form>
       </motion.section>
     </>,

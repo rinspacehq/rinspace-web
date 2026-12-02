@@ -57,6 +57,7 @@ export type RinspaceUser = {
 type SessionEnvelope = {
   status?: SessionPresentation;
   passwordLoginEnabled?: boolean;
+  qrLoginEnabled?: boolean;
   canRefresh?: boolean;
   csrfToken?: string;
   expiresAt?: string;
@@ -350,6 +351,9 @@ function applyEnvelope(envelope: SessionEnvelope) {
 
 async function identityFetch(path: string, init: RequestInit = {}, timeoutMs = authRequestTimeoutMs) {
   const controller = new AbortController();
+  const abort = () => controller.abort();
+  init.signal?.addEventListener("abort", abort, { once: true });
+  if (init.signal?.aborted) abort();
   const timeout = window.setTimeout(
     () => controller.abort(),
     timeoutMs,
@@ -362,11 +366,12 @@ async function identityFetch(path: string, init: RequestInit = {}, timeoutMs = a
       signal: controller.signal,
     });
   } catch (error) {
-    if (controller.signal.aborted)
+    if (controller.signal.aborted && !init.signal?.aborted)
       throw new Error("Rinspace Identity 请求超时。");
     throw error;
   } finally {
     window.clearTimeout(timeout);
+    init.signal?.removeEventListener("abort", abort);
   }
 }
 
@@ -857,6 +862,57 @@ async function refreshAfterLogin() {
 export async function isPasswordLoginAvailable(refresh = false) {
   const envelope = refresh || !currentEnvelope ? await getSessionEnvelope() : currentEnvelope;
   return envelope.passwordLoginEnabled === true;
+}
+
+export async function isQRLoginAvailable() {
+  const envelope = currentEnvelope || await getSessionEnvelope();
+  return envelope.qrLoginEnabled === true;
+}
+
+export type QRLoginChallenge = {
+  code: string;
+  pairingCode: string;
+  expiresAt: string;
+  csrfToken: string;
+};
+
+async function qrLoginRequest(path: string, body: Record<string, string>, csrfToken: string, signal?: AbortSignal) {
+  return decodeEnvelope(await identityFetch(`/qr-login${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Rinspace-CSRF": csrfToken },
+    body: JSON.stringify(body), signal,
+  }));
+}
+
+export async function createQRLogin(signal: AbortSignal): Promise<QRLoginChallenge> {
+  const envelope = currentEnvelope || await getSessionEnvelope();
+  if (!envelope.qrLoginEnabled || !envelope.csrfToken || envelope.status !== "anonymous")
+    throw new Error("QR login is unavailable");
+  const response = await qrLoginRequest("", {}, envelope.csrfToken, signal) as unknown as Partial<QRLoginChallenge>;
+  const { code, pairingCode, expiresAt } = response;
+  if (!code || !/^[A-Za-z0-9_-]{43}$/.test(code) || code.length !== 43 ||
+    !pairingCode || !/^\d{6}$/.test(pairingCode) || !expiresAt || !Number.isFinite(Date.parse(expiresAt)))
+    throw new Error("Unexpected QR login response");
+  return { code, pairingCode, expiresAt, csrfToken: envelope.csrfToken };
+}
+
+export async function getQRLoginStatus(challenge: QRLoginChallenge, signal: AbortSignal) {
+  const response = await qrLoginRequest("/status", { code: challenge.code }, challenge.csrfToken, signal) as unknown as { status?: string };
+  if (response.status !== "pending" && response.status !== "approved") throw new Error("Unexpected QR login state");
+  return response.status;
+}
+
+export async function completeQRLogin(challenge: QRLoginChallenge, signal: AbortSignal) {
+  try {
+    await qrLoginRequest("/complete", { code: challenge.code }, challenge.csrfToken, signal);
+  } catch (error) {
+    if (!(error instanceof IdentityHttpError) || error.payload?.code !== "qr_login_already_signed_in") throw error;
+  }
+  return refreshAfterLogin();
+}
+
+export async function cancelQRLogin(challenge: QRLoginChallenge) {
+  await qrLoginRequest("/cancel", { code: challenge.code }, challenge.csrfToken);
 }
 
 export async function completePasswordLogin(phone: string, password: string) {
