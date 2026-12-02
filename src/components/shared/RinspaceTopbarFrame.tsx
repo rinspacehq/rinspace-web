@@ -521,6 +521,10 @@ export interface RinspacePhoneAuthDialogProps {
   challenge: boolean;
   error: string;
   status: string;
+  methodOptions?: ReactNode;
+  passwordField?: ReactNode;
+  resendAction?: ReactNode;
+  submitLabel?: string;
   labels: {
     title: string;
     close: string;
@@ -548,6 +552,10 @@ export function RinspacePhoneAuthDialog({
   challenge,
   error,
   status,
+  methodOptions,
+  passwordField,
+  resendAction,
+  submitLabel,
   labels,
   onClose,
   onPhoneChange,
@@ -659,13 +667,15 @@ export function RinspacePhoneAuthDialog({
           className="auth-dialog-form rin-auth-dialog__form"
           onSubmit={onSubmit}
         >
+          {methodOptions}
           <label>
             <span>{labels.phone}</span>
             <input
               ref={phoneInput}
               type="tel"
               inputMode="tel"
-              autoComplete="tel"
+              autoComplete={passwordField ? "username" : "tel"}
+              name={passwordField ? "username" : "tel"}
               value={phone}
               disabled={challenge || busy}
               placeholder={labels.phonePlaceholder}
@@ -674,7 +684,7 @@ export function RinspacePhoneAuthDialog({
               }}
             />
           </label>
-          {challenge ? (
+          {passwordField || (challenge ? (
             <label>
               <span>{labels.code}</span>
               <input
@@ -689,7 +699,7 @@ export function RinspacePhoneAuthDialog({
                 }}
               />
             </label>
-          ) : null}
+          ) : null)}
           {error ? (
             <p
               className="auth-dialog-error rin-auth-dialog__error"
@@ -707,6 +717,7 @@ export function RinspacePhoneAuthDialog({
             </p>
           ) : null}
           <div className="auth-dialog-actions rin-auth-dialog__actions">
+            {resendAction}
             {challenge ? (
               <motion.button
                 type="button"
@@ -720,9 +731,9 @@ export function RinspacePhoneAuthDialog({
             <motion.button type="submit" disabled={busy}>
               {busy
                 ? labels.processing
-                : challenge
+                : submitLabel || (challenge
                   ? labels.complete
-                  : labels.sendCode}
+                  : labels.sendCode)}
             </motion.button>
           </div>
         </form>
