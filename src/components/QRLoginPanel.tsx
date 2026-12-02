@@ -85,7 +85,6 @@ export default function QRLoginPanel({ showHeading, onComplete }: { showHeading:
     <div className="rin-auth-qr">
       {showHeading && <h3>{t("qr.method")}</h3>}
       {ready && <>
-        <p>{t("qr.instructions")}</p>
         <QRCodeCanvas
           value={`https://rinspace.com/#app-login=${challenge.code}`}
           size={176} level="M" marginSize={4} title={t("qr.image")}
@@ -93,7 +92,9 @@ export default function QRLoginPanel({ showHeading, onComplete }: { showHeading:
         />
         <p className="rin-auth-qr__match">{t("qr.match", { code: challenge.pairingCode })}</p>
       </>}
-      <p className="auth-dialog-status rin-auth-dialog__status" role="status">{t(`qr.${state}`)}</p>
+      {state !== "waiting" && (
+        <p className="auth-dialog-status rin-auth-dialog__status" role="status">{t(`qr.${state}`)}</p>
+      )}
       {(state === "expired" || state === "failed" || state === "limited") && (
         <div className="auth-dialog-actions rin-auth-dialog__actions">
           <button type="button" onClick={() => refresh(value => value + 1)}>{t("qr.generate")}</button>
