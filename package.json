@@ -80,7 +80,7 @@
     "lucide-react": "1.31.0",
     "motion": "12.43.0",
     "onnxruntime-web": "1.31.1",
-    "pdfjs-dist": "3.11.174",
+    "pdfjs-dist": "4.2.67",
     "qrcode.react": "4.2.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
