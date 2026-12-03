@@ -687,8 +687,14 @@ export default function BlogMarkdownPage({
     setStatus(null);
     let durableDraftSaved = false;
     try {
+      const currentMarkdown = editorRef.current?.getMarkdown();
+      const editorMarkdown = currentMarkdown === undefined
+        ? markdownRef.current
+        : normalizeArticleEditorMarkdown(
+          announcement ? currentMarkdown : assetHost.serializeMarkdown(currentMarkdown),
+        );
       const sourceMarkdown = normalizeMarkdownWhitespaceEntities(
-        normalizeQuiverImages(markdownWithTitle(markdownRef.current, title)),
+        normalizeQuiverImages(markdownWithTitle(editorMarkdown, title)),
       ).trim();
       markdownRef.current = sourceMarkdown;
       // Persist the exact current source before any renderer or upload request.

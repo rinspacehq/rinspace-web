@@ -409,17 +409,19 @@ test("saves source to the account before publishing and retains it when publishi
   expect(view.getByTestId('location').textContent).toBe('/write/markdown');
 });
 
-test("saving a draft does not call the renderer", async () => {
+test("saving a draft reads the current editor before its change notification", async () => {
   await ensureLocaleNamespaces("zh-CN", ["creation"]);
   vi.mocked(createContent).mockResolvedValue({ ...savedMarkdownPost, publishStatus: 'draft', repositoryStatus: 'draft' });
   const view = renderWriter();
   const titleInput = await view.findByLabelText("文章标题");
   await waitFor(() => expect(crepeState.creates).toBe(1));
   fireEvent.change(titleInput, { target: { value: "草稿测试" } });
+  crepeState.markdown = "# 草稿测试\n\n刚输入的正文。";
   fireEvent.click(view.getByRole("button", { name: "保存草稿" }));
 
   await waitFor(() => expect(createContent).toHaveBeenCalled());
   expect(vi.mocked(createContent).mock.calls[0][0].status).toBe('draft');
+  expect(vi.mocked(createContent).mock.calls[0][0].body).toContain("刚输入的正文。");
   expect(submitMarkdownRenderJob).not.toHaveBeenCalled();
 });
 
