@@ -939,6 +939,10 @@ function CreatorPage() {
         variant={quickEditPost?.type === 'blog' ? 'article' : 'book'}
         onClose={() => setQuickEditPost(null)}
         onSaved={applyQuickEdit}
+        onDeleted={quickEditPost?.type === 'book' ? () => {
+          setBooks((items) => items.filter((item) => item.id !== quickEditPost.id));
+          setNotice(t('notice.contentDeleted'));
+        } : undefined}
       />
 
       <AnimateSidebarProvider className="creator-workspace-shell">
