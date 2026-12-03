@@ -295,9 +295,11 @@ test('an earlier publication poll cannot erase a later saved chapter', async () 
   progressDriver.initial = progress;
   let finishEarlierPoll: ((value: PostDetail) => void) | undefined;
   const earlierPoll = new Promise<PostDetail>((resolve) => { finishEarlierPoll = resolve; });
+  let finishSavedSource: ((value: string) => void) | undefined;
+  const savedSourceLoad = new Promise<string>((resolve) => { finishSavedSource = resolve; });
   vi.mocked(loadContentDetail).mockResolvedValueOnce(initial).mockReturnValueOnce(earlierPoll);
   let savedSource = '';
-  vi.mocked(loadMarkdownEditorSource).mockImplementation(async (post) => post.pendingCommit === 'b'.repeat(40) ? savedSource : authoredBook.body);
+  vi.mocked(loadMarkdownEditorSource).mockImplementation(async (post) => post.pendingCommit === 'b'.repeat(40) ? savedSourceLoad : authoredBook.body);
   vi.mocked(updateContent).mockImplementation(async (_ref, input) => {
     expect(input.sourceCommit).toBe(initial.pendingCommit);
     savedSource = input.body;
@@ -314,6 +316,8 @@ test('an earlier publication poll cannot erase a later saved chapter', async () 
   await act(async () => { finishEarlierPoll?.(initial); });
   expect(view.getByText('New saved chapter')).toBeTruthy();
   expect(vi.mocked(loadMarkdownEditorSource).mock.calls.at(-1)?.[0].pendingCommit).toBe('b'.repeat(40));
+  await act(async () => { finishSavedSource?.(savedSource); });
+  expect(view.getByText('New saved chapter')).toBeTruthy();
 });
 
 test('renders the Typst workspace without obsolete editor prompts', async () => {
