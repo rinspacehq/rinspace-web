@@ -14320,6 +14320,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
         variant={post?.type === "blog" ? "article" : "book"}
         onClose={() => setQuickEditOpen(false)}
         onSaved={applyPostMainDetail}
+        onDeleted={() => navigate('/creator?view=content&type=book', { replace: true })}
       />
       {renderCollectionDialog()}
       {renderReportDialog()}

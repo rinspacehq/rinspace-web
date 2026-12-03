@@ -39,6 +39,7 @@
     "answerCount_other": "{{displayCount}} answers",
     "voteCount_one": "{{displayCount}} like",
     "voteCount_other": "{{displayCount}} likes",
+    "awaitingActivation": "Awaiting activation",
     "sourceVisibility": "Source visibility",
     "visibility": "Visibility",
     "pageStatus": "Page status"

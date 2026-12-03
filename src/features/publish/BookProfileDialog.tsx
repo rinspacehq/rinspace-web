@@ -15,10 +15,11 @@ import {
   useState,
 } from 'react';
 
+import ConfirmActionDialog from '@/components/ConfirmActionDialog';
 import ImageCropDialog from '@/components/ImageCropDialog';
 import TagPicker from '@/components/TagPicker';
 import { useFeatureTranslation } from '@/i18n/useFeatureTranslation';
-import { updateContent } from '@/services/domains/article';
+import { deleteContent, updateContent } from '@/services/domains/article';
 import { messageFromError } from '@/services/errors';
 import type { PostDetail } from '@/services/feed';
 import { uploadCoverFile } from '@/services/profile';
@@ -37,6 +38,7 @@ type BookProfileDialogProps = {
   variant?: 'book' | 'article';
   onClose(): void;
   onSaved(post: PostDetail): void;
+  onDeleted?(): void;
 };
 
 export default function BookProfileDialog({
@@ -46,8 +48,10 @@ export default function BookProfileDialog({
   variant = 'book',
   onClose,
   onSaved,
+  onDeleted,
 }: BookProfileDialogProps) {
   const { t } = useFeatureTranslation('creation');
+  const { t: creatorT } = useFeatureTranslation('creator');
   const [title, setTitle] = useState('');
   const [excerpt, setExcerpt] = useState('');
   const [tags, setTags] = useState<string[]>([]);
@@ -55,6 +59,8 @@ export default function BookProfileDialog({
   const [pendingCoverCrop, setPendingCoverCrop] = useState<PendingCoverCrop | null>(null);
   const [coverUploading, setCoverUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -67,11 +73,13 @@ export default function BookProfileDialog({
     setPendingCoverCrop(null);
     setCoverUploading(false);
     setSaving(false);
+    setConfirmDelete(false);
+    setDeleting(false);
     setError('');
     setNotice('');
   }, [open, post]);
 
-  const busy = saving || coverUploading;
+  const busy = saving || coverUploading || deleting;
   const isArticle = variant === 'article';
 
   const closeDialog = () => {
@@ -165,7 +173,7 @@ export default function BookProfileDialog({
         editor: post.editor === 'rin' || post.editor === 'markdown' || post.editor === 'typst'
           ? post.editor
           : undefined,
-        sourceCommit: post.repositorySource?.commit,
+        sourceCommit: post.pendingCommit || post.repositorySource?.commit,
         markdownSource: post.markdownSource || null,
         book: isArticle
           ? undefined
@@ -189,6 +197,36 @@ export default function BookProfileDialog({
       setSaving(false);
     }
   };
+
+  const removeBook = async () => {
+    if (!post || !onDeleted || deleting) return;
+    setDeleting(true);
+    try {
+      await deleteContent(post.id);
+      onClose();
+      onDeleted();
+    } catch (deleteError) {
+      setError(messageFromError(deleteError, 'creator.deleteFailed'));
+    } finally {
+      setDeleting(false);
+      setConfirmDelete(false);
+    }
+  };
+
+  if (confirmDelete && onDeleted && post) {
+    return (
+      <ConfirmActionDialog
+        show={open}
+        title={creatorT('delete.title')}
+        description={creatorT('delete.description', { title: post.title })}
+        details={[creatorT('delete.sourceRemoved'), creatorT('delete.referencesHidden')]}
+        confirmLabel={creatorT('delete.confirm')}
+        busy={deleting}
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => void removeBook()}
+      />
+    );
+  }
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) closeDialog(); }}>
@@ -277,6 +315,17 @@ export default function BookProfileDialog({
               </p>
             ) : null}
             <div className="auth-dialog-actions">
+              {!isArticle && onDeleted ? (
+                <AnimateButton
+                  unstyled
+                  type="button"
+                  className="auth-dialog-link danger"
+                  disabled={busy}
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  {t('publishDialog.bookProfile.deleteAction')}
+                </AnimateButton>
+              ) : null}
               <AnimateButton unstyled type="button" className="auth-dialog-link" disabled={busy} onClick={closeDialog}>
                 {t('common:actions.cancel')}
               </AnimateButton>
