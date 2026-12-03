@@ -13,6 +13,13 @@ describe('official native consent boundary', () => {
     expect(parseNativeAuthorization(`${query()}&state=duplicate`)).toBeNull();
     expect(parseNativeAuthorization(`${query()}&unexpected=field`)).toBeNull();
   });
+  it('pins the official mobile callback separately from the loopback client', () => {
+    const mobile = { clientId: 'rinspace-mobile-app', redirectUri: 'com.rinspace.app://identity' };
+    expect(parseNativeAuthorization(query(mobile))).toMatchObject(mobile);
+    expect(parseNativeAuthorization(query({ ...mobile, redirectUri: fields.redirectUri }))).toBeNull();
+    expect(parseNativeAuthorization(query({ redirectUri: mobile.redirectUri }))).toBeNull();
+    expect(parseNativeAuthorization(query({ ...mobile, redirectUri: mobile.redirectUri + '?x=1' }))).toBeNull();
+  });
   it('pins the returned grant issuer/state/redirect/expiry and never puts capabilities in navigation', () => {
     const input = parseNativeAuthorization(query())!;
     const grant = { code: `rin_nc_${'a'.repeat(43)}`, state: fields.state, issuer: 'https://rinspace.com', redirectUri: fields.redirectUri, expiresAt: new Date(Date.now() + 60_000).toISOString() };
