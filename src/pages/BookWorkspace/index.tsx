@@ -2,7 +2,7 @@ import { Icon, AnimateButton, useNoticeToasts } from 'components/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from '@/components/ui/compat';
 import { Helmet } from 'react-helmet-async';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { MathInline } from '@/components/MathText';
 import LoadingState from '@/components/LoadingState';
@@ -280,6 +280,7 @@ function originalBookWorkspaceFormat(post: PostDetail | null): OriginalBookWorks
 }
 
 export default function BookWorkspacePage() {
+  const navigate = useNavigate();
   const { postId = '' } = useParams();
   const { t, i18n } = useFeatureTranslation('creation');
   const locale = resolveLocale(i18n.resolvedLanguage || i18n.language, []);
@@ -1300,6 +1301,7 @@ export default function BookWorkspacePage() {
         user={currentUser}
         onClose={() => setProfileDialogOpen(false)}
         onSaved={(saved) => setPost(saved)}
+        onDeleted={() => navigate('/creator?view=content&type=book', { replace: true })}
       />
     </>
   );

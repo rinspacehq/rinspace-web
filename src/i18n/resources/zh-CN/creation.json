@@ -54,6 +54,7 @@
       "cropBlog": "裁剪文章封面"
     },
     "bookProfile": {
+      "deleteAction": "删除书籍",
       "title": "编辑档案",
       "close": "关闭编辑档案窗口",
       "titleRequired": "请填写标题。",

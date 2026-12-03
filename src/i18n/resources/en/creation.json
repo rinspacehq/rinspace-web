@@ -54,6 +54,7 @@
       "cropBlog": "Crop article cover"
     },
     "bookProfile": {
+      "deleteAction": "Delete book",
       "title": "Edit profile",
       "close": "Close book profile editor",
       "titleRequired": "Enter a title.",

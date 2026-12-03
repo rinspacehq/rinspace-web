@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { ensureLocaleNamespaces, i18n } from '@/i18n';
-import { createContent, updateContent } from '@/services/domains/article';
+import { createContent, deleteContent, updateContent } from '@/services/domains/article';
 import type { PostDetail } from '@/services/feed';
 import { openGiteaPath } from '@/utils/giteaPaths';
 import { articleEditorPreferenceKey } from './articleEditorPreference';
@@ -26,6 +26,7 @@ vi.mock('@/components/ImageCropDialog', () => ({
 
 vi.mock('@/services/domains/article', () => ({
   createContent: vi.fn(),
+  deleteContent: vi.fn(),
   updateContent: vi.fn(),
   isContentModerationSubmission: (value: object) => 'submissionId' in value,
 }));
@@ -80,6 +81,7 @@ const typstArticle = {
 beforeEach(() => {
   localStorage.removeItem(articleEditorPreferenceKey);
   vi.mocked(createContent).mockReset();
+  vi.mocked(deleteContent).mockReset();
   vi.mocked(updateContent).mockReset();
   vi.mocked(openGiteaPath).mockReset();
 });
@@ -140,6 +142,33 @@ test('keeps the active book profile visible while a repository commit awaits act
   expect(onSaved).toHaveBeenCalledTimes(1);
   expect(onClose).not.toHaveBeenCalled();
   expect(view.getByRole('heading', { name: 'Edit profile' })).toBeTruthy();
+});
+
+test('deletes a book from its archive only after confirmation', async () => {
+  await ensureLocaleNamespaces('en', ['creation', 'creator']);
+  await act(async () => {
+    await i18n.changeLanguage('en');
+  });
+  vi.mocked(deleteContent).mockResolvedValue(authoredBook);
+  const onDeleted = vi.fn();
+  const view = render(
+    <BookProfileDialog
+      open
+      post={{ ...authoredBook, id: '42' }}
+      user={{ id: 'author-1' }}
+      onClose={() => {}}
+      onSaved={() => {}}
+      onDeleted={onDeleted}
+    />,
+  );
+
+  fireEvent.click(await view.findByRole('button', { name: 'Delete book' }));
+  expect(deleteContent).not.toHaveBeenCalled();
+  fireEvent.click(await view.findByRole('button', { name: 'Cancel' }));
+  fireEvent.click(await view.findByRole('button', { name: 'Delete book' }));
+  fireEvent.click(await view.findByRole('button', { name: /^Delete$/ }));
+  await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+  expect(deleteContent).toHaveBeenCalledExactlyOnceWith('42');
 });
 
 test('quick-edits a Typst article without sending it to a code workspace', async () => {

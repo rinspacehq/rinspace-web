@@ -39,6 +39,7 @@
     "answerCount_other": "{{displayCount}} 个回答",
     "voteCount_one": "{{displayCount}} 个赞",
     "voteCount_other": "{{displayCount}} 个赞",
+    "awaitingActivation": "待激活",
     "sourceVisibility": "源码可见性",
     "visibility": "可见性",
     "pageStatus": "页面状态"

@@ -695,6 +695,7 @@ function CreatorPage() {
           const key = itemKey(tab, item.id);
           const editing = editingKey === key;
           const saving = busyKey === key;
+          const awaitingActivation = item.publishStatus === 'repository_pending';
           const pageState = creatorPageState(item);
           const sourceVisibility = creatorSourceVisibility(item);
           const editDestination = contentEditDestination(item);
@@ -705,67 +706,74 @@ function CreatorPage() {
                 <div className="creator-row-meta">
                   <CreatorMetaCategory tab={tab} label={tabLabel(tab)} />
                   <CreatorTagLinks tags={feedTagLinks(item.tags)} label={t('content.tagsLabel')} />
+                  {awaitingActivation ? <span>{t('content.awaitingActivation')}</span> : null}
                   {timeLabel ? <time className="creator-row-time" dateTime={timeLabel.dateTime}>{timeLabel.label}</time> : null}
                 </div>
-                <Link to={feedPath(tab, item)}><MathInline text={item.title} /></Link>
+                {awaitingActivation
+                  ? <strong><MathInline text={item.title} /></strong>
+                  : <Link to={feedPath(tab, item)}><MathInline text={item.title} /></Link>}
                 {item.excerpt ? <p><MathInline text={item.excerpt} /></p> : null}
               </div>
               <div className="creator-row-actions">
-                {tab === 'blog' && editDestination === 'quick-edit' ? (
-                  <Button className="secondary-link" type="button" disabled={saving} onClick={() => void beginQuickEdit('blog', item)}>
-                    {saving ? t('common.opening') : t('common.edit')}
-                  </Button>
-                ) : tab === 'blog' ? (
-                  <Link className="secondary-link" to={blogEditPath(item)}>
-                    {t('common.edit')}
-                  </Link>
-                ) : tab === 'book' && editDestination === 'book-workspace' ? (
-                  <Link className="secondary-link" to={bookWorkspacePath(item.id)}>
-                    {t('common.edit')}
-                  </Link>
-                ) : tab === 'book' && editDestination === 'quick-edit' ? (
-                  <Button className="secondary-link" type="button" disabled={saving} onClick={() => void beginQuickEdit('book', item)}>
-                    {saving ? t('common.opening') : t('common.edit')}
-                  </Button>
-                ) : tab === 'book' ? (
-                  <Link className="secondary-link" to={`/books/${encodeURIComponent(item.id)}/edit`}>
-                    {t('common.edit')}
-                  </Link>
-                ) : (
-                  <Button className="secondary-link" type="button" disabled={saving} onClick={() => void beginFeedEdit(tab, item)}>
-                    {t('common.edit')}
-                  </Button>
-                )}
-                <Select
-                  className="creator-row-select"
-                  value={sourceVisibility}
-                  disabled={saving}
-                  aria-label={tab === 'blog' || tab === 'book' ? t('content.sourceVisibility') : t('content.visibility')}
-                  onChange={(event) => void updateFeedPublishing(
-                    tab,
-                    item,
-                    pageState,
-                    event.currentTarget.value === 'open' ? 'open' : 'private',
-                  )}
-                >
-                  <option value="private">{t('common.private')}</option>
-                  <option value="open">{t('common.public')}</option>
-                </Select>
-                <Select
-                  className="creator-row-select"
-                  value={pageState}
-                  disabled={saving}
-                  aria-label={t('content.pageStatus')}
-                  onChange={(event) => void updateFeedPublishing(
-                    tab,
-                    item,
-                    event.currentTarget.value === 'draft' ? 'draft' : 'published',
-                    sourceVisibility,
-                  )}
-                >
-                  <option value="draft">{t('common.draft')}</option>
-                  <option value="published">{t('common.published')}</option>
-                </Select>
+                {!awaitingActivation ? (
+                  <>
+                    {tab === 'blog' && editDestination === 'quick-edit' ? (
+                      <Button className="secondary-link" type="button" disabled={saving} onClick={() => void beginQuickEdit('blog', item)}>
+                        {saving ? t('common.opening') : t('common.edit')}
+                      </Button>
+                    ) : tab === 'blog' ? (
+                      <Link className="secondary-link" to={blogEditPath(item)}>
+                        {t('common.edit')}
+                      </Link>
+                    ) : tab === 'book' && editDestination === 'book-workspace' ? (
+                      <Link className="secondary-link" to={bookWorkspacePath(item.id)}>
+                        {t('common.edit')}
+                      </Link>
+                    ) : tab === 'book' && editDestination === 'quick-edit' ? (
+                      <Button className="secondary-link" type="button" disabled={saving} onClick={() => void beginQuickEdit('book', item)}>
+                        {saving ? t('common.opening') : t('common.edit')}
+                      </Button>
+                    ) : tab === 'book' ? (
+                      <Link className="secondary-link" to={`/books/${encodeURIComponent(item.id)}/edit`}>
+                        {t('common.edit')}
+                      </Link>
+                    ) : (
+                      <Button className="secondary-link" type="button" disabled={saving} onClick={() => void beginFeedEdit(tab, item)}>
+                        {t('common.edit')}
+                      </Button>
+                    )}
+                    <Select
+                      className="creator-row-select"
+                      value={sourceVisibility}
+                      disabled={saving}
+                      aria-label={tab === 'blog' || tab === 'book' ? t('content.sourceVisibility') : t('content.visibility')}
+                      onChange={(event) => void updateFeedPublishing(
+                        tab,
+                        item,
+                        pageState,
+                        event.currentTarget.value === 'open' ? 'open' : 'private',
+                      )}
+                    >
+                      <option value="private">{t('common.private')}</option>
+                      <option value="open">{t('common.public')}</option>
+                    </Select>
+                    <Select
+                      className="creator-row-select"
+                      value={pageState}
+                      disabled={saving}
+                      aria-label={t('content.pageStatus')}
+                      onChange={(event) => void updateFeedPublishing(
+                        tab,
+                        item,
+                        event.currentTarget.value === 'draft' ? 'draft' : 'published',
+                        sourceVisibility,
+                      )}
+                    >
+                      <option value="draft">{t('common.draft')}</option>
+                      <option value="published">{t('common.published')}</option>
+                    </Select>
+                  </>
+                ) : null}
                 <Button className="secondary-link danger" type="button" disabled={saving} onClick={() => setPendingDelete({ kind: 'feed', tab, item })}>
                   {t('common.delete')}
                 </Button>
