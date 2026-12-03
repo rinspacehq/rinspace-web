@@ -308,6 +308,7 @@ export default function BookWorkspacePage() {
   const [dragChapterPath, setDragChapterPath] = useState('');
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
   const dragChapterPathRef = useRef('');
+  const lastSavedPost = useRef<PostDetail | null>(null);
   const importJobStorageKey = useMemo(
     () => `rinspace-book-import-job:${postId}`,
     [postId],
@@ -351,8 +352,9 @@ export default function BookWorkspacePage() {
       if (cancelled) return;
       setPublicationProgress(progress);
       if (post.publicationPending && (!progress || progress.state === 'published')) {
+        const savedPostAtRequest = lastSavedPost.current;
         void loadContentDetail(postId).then((detail) => {
-          if (!cancelled) setPost(detail);
+          if (!cancelled && lastSavedPost.current === savedPostAtRequest) setPost(detail);
         }).catch(() => undefined);
       }
     });
@@ -406,7 +408,8 @@ export default function BookWorkspacePage() {
     const controller = new AbortController();
     const title = post.book.bookTitle || post.title;
     if (post.repositorySource && sameUserId(currentUser?.id, post.authorUid || post.authorId)) {
-      setMarkdownProject(null);
+      // Keep the saved project visible while its repository source catches up.
+      if (post !== lastSavedPost.current) setMarkdownProject(null);
       setProjectLoading(true);
       void loadMarkdownEditorSource(post, controller.signal).then((body) => {
         if (!cancelled) setMarkdownProject(markdownBookProjectFromBody(body, ''));
@@ -538,6 +541,11 @@ export default function BookWorkspacePage() {
     setDropTarget(null);
   };
 
+  const applySavedPost = (saved: PostDetail) => {
+    lastSavedPost.current = saved;
+    setPost(saved);
+  };
+
   const saveMarkdownProject = async (
     nextProject: MarkdownBookProject,
     notice: string,
@@ -570,7 +578,7 @@ export default function BookWorkspacePage() {
         coverUrl: post.coverUrl || '',
         book,
       });
-      setPost(saved);
+      applySavedPost(saved);
       setMarkdownProject(nextProject);
       setProjectNotice(notice);
       return true;
@@ -1300,7 +1308,7 @@ export default function BookWorkspacePage() {
         post={post}
         user={currentUser}
         onClose={() => setProfileDialogOpen(false)}
-        onSaved={(saved) => setPost(saved)}
+        onSaved={applySavedPost}
         onDeleted={() => navigate('/creator?view=content&type=book', { replace: true })}
       />
     </>
