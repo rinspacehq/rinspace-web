@@ -1,14 +1,55 @@
 \section{引言}
+\label{sec:introduction}
 
-在这里介绍研究问题、背景与主要结论。可以直接输入中文和数学公式，例如
-\begin{equation}
-  a^2+b^2\geq 0.
+在这里介绍文章的问题、背景与主要结论。正文可以直接使用中文，数学符号沿用标准的
+\LaTeX{} 写法。例如，记实数集为 $\mathbb{R}$，并考虑
+\begin{equation}\label{eq:square}
+  (x-y)^2\geq 0, \qquad x,y\in\mathbb{R}.
 \end{equation}
 
-\begin{theorem}[平方非负]
+\begin{definition}[非负实数]
+若 $x\in\mathbb{R}$ 且 $x\geq 0$，称 $x$ 为非负实数。
+\end{definition}
+
+\begin{theorem}[平方非负]\label{thm:square}
 对任意实数 $x$，都有 $x^2\geq 0$。
 \end{theorem}
-
 \begin{proof}
-实数的平方总是非负的。
+实数的平方是两个同号实数的乘积。
 \end{proof}
+
+\begin{remark}
+定理、引理、命题和定义共用本节的编号。交叉引用可写为定理~\ref{thm:square}，
+公式引用可写为式~\eqref{eq:square}。
+\end{remark}
+
+\subsection{编号列表与图表}
+\begin{enumerate}[(1)]
+  \item 写清对象、记号和假设。
+  \item 陈述结论并给出证明。
+  \item 用图表解释结构或例子。
+\end{enumerate}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[>=Stealth]
+    \draw[->] (0,0) -- (3,0) node[right] {$x$};
+    \draw[->] (0,0) -- (0,2) node[above] {$y$};
+    \draw[thick,domain=0:1.3,samples=40] plot (\x,{\x*\x});
+  \end{tikzpicture}
+  \caption{函数 $y=x^2$ 在第一象限的图像。}
+  \label{fig:square}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{记号示例。}
+  \begin{tabular}{cl}
+    \toprule
+    记号 & 含义 \\
+    \midrule
+    $\mathbb{R}$ & 实数集 \\
+    $\mathbb{R}_{\geq 0}$ & 非负实数集 \\
+    \bottomrule
+  \end{tabular}
+\end{table}

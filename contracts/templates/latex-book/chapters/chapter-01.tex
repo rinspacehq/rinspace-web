@@ -1,19 +1,61 @@
 \chapter{绪论}
+\label{chap:introduction}
 
-在这里介绍全书主题与阅读路径。
+在这里介绍全书的主题、所需基础与阅读路径。正文采用中文叙述，保留清楚的章节、
+定义、定理和证明层次。图表和公式可以通过标签在后文引用。
 
 \section{基本记号}
+设 $\mathbb{R}$ 为实数集。以下环境用于组织数学叙述。
 
-设 $\mathbb{R}$ 为实数集。下面的环境可用于组织数学叙述：
-
-\begin{definition}
+\begin{definition}[非负实数]
 若 $x\in\mathbb{R}$ 且 $x\geq 0$，称 $x$ 为非负实数。
 \end{definition}
 
-\begin{theorem}
+\begin{theorem}[平方非负]\label{thm:square}
 对任意实数 $x$，都有 $x^2\geq 0$。
 \end{theorem}
-
 \begin{proof}
 平方是两个同号实数的乘积。
 \end{proof}
+
+\begin{example}
+由定理~\ref{thm:square}，对任意 $x,y\in\mathbb{R}$ 有
+\begin{equation}\label{eq:estimate}
+  2xy\leq x^2+y^2.
+\end{equation}
+\end{example}
+
+\section{列表、图表与练习}
+\begin{enumerate}[(1)]
+  \item 建立对象与记号。
+  \item 证明基本结论。
+  \item 通过例子和练习检验理解。
+\end{enumerate}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzcd}
+    A \arrow[r,"f"] \arrow[d,"g"'] & B \arrow[d,"h"] \\
+    C \arrow[r,"k"'] & D
+  \end{tikzcd}
+  \caption{一个交换图。}
+  \label{fig:commutative}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{常用数集。}
+  \begin{tabular}{cl}
+    \toprule
+    记号 & 含义 \\
+    \midrule
+    $\mathbb{N}$ & 自然数集 \\
+    $\mathbb{Z}$ & 整数集 \\
+    $\mathbb{Q}$ & 有理数集 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{exercise}
+利用式~\eqref{eq:estimate}，证明 $|xy|\leq (x^2+y^2)/2$。
+\end{exercise}

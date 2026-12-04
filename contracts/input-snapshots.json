@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "kind": "derived-private-compatibility-inputs",
-  "sourceCommit": "b9323f1e28b3e28bfbd86ce17b770224ab148855",
+  "sourceCommit": "9e6a3f8f4aa358b7e2e2edce9bfc877fd58c5256",
   "inputs": [
     {
       "source": "specs/rinspace-animate-ui-redesign/evidence/baseline/routes.json",
@@ -61,7 +61,7 @@
     {
       "source": "templates/latex-article/main.tex",
       "snapshot": "templates/latex-article.tex",
-      "sha256": "46b3ce25d2d81bda9a77e1f4b098144d225a3c22fa7a9770b0ae3c2740bbf4b7"
+      "sha256": "df6fb1d19fd4987fee9d2fee9e7158a9a243686ca5d737a09593b2c05e46741f"
     },
     {
       "source": "scripts/code-editor-baseline-contract.cjs",
@@ -76,7 +76,7 @@
     {
       "source": "templates/latex-article/sections/intro.tex",
       "snapshot": "templates/latex-article/sections/intro.tex",
-      "sha256": "11672acbf198663ad8824787d5da9193cfe0baa7b04017c734f840e444237fa9"
+      "sha256": "e85c10a8e27ab3d6c6901d01f02d80f98de83b49074fb47f22f676807d61cfff"
     },
     {
       "source": "templates/latex-article/figures/.gitkeep",
@@ -86,7 +86,7 @@
     {
       "source": "templates/latex-book/main.tex",
       "snapshot": "templates/latex-book/main.tex",
-      "sha256": "b25fbefa6543f61d9d31b30528c11586e67b7a6d3feaaa58b41d4d367befc470"
+      "sha256": "e6baa3ea0e235ea9bf7666c329d46e99e1724deaee9130477c3542f85b689335"
     },
     {
       "source": "templates/latex-book/refs.bib",
@@ -96,7 +96,7 @@
     {
       "source": "templates/latex-book/chapters/chapter-01.tex",
       "snapshot": "templates/latex-book/chapters/chapter-01.tex",
-      "sha256": "e430b2d493daafda7b2691246c6d108e4cdddd73a0a04cc54b29b17b78b4b1f1"
+      "sha256": "b49481026334ccc1be4c27e46b10a738265d029ccb1b2ca2ce97a4a3b9cf0941"
     },
     {
       "source": "templates/latex-book/figures/.gitkeep",
