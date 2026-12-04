@@ -25,37 +25,28 @@ export function AdminHomeView({
       className="admin-workspace-view admin-home-view"
       aria-label={t("home.title")}
     >
+      <header className="admin-refunds-heading">
+        <h1>{t("home.title")}</h1>
+      </header>
       <div className="admin-home-list">
-        {access.canManageContent ? (
-          <Surface className="admin-home-row">
-            <AnimateFilter size={20} aria-hidden="true" />
-            <strong>{adminViewLabel(t, "content")}</strong>
-            <Badge tone="success">{t("shared.available")}</Badge>
-            <Button onClick={() => onViewChange("content")} variant="ghost">
-              {t("shared.open")}
-            </Button>
-          </Surface>
-        ) : null}
-        {access.canReview ? (
-          <Surface className="admin-home-row">
-            <AnimateShieldCheck size={20} aria-hidden="true" />
-            <strong>{adminViewLabel(t, "review")}</strong>
-            <Badge tone="success">{t("shared.available")}</Badge>
-            <Button onClick={() => onViewChange("review")} variant="ghost">
-              {t("shared.open")}
-            </Button>
-          </Surface>
-        ) : null}
-        {access.canViewSystem ? (
-          <Surface className="admin-home-row">
-            <AnimateTerminal size={20} aria-hidden="true" />
-            <strong>{adminViewLabel(t, "system")}</strong>
-            <Badge tone="success">{t("shared.available")}</Badge>
-            <Button onClick={() => onViewChange("system")} variant="ghost">
-              {t("shared.open")}
-            </Button>
-          </Surface>
-        ) : null}
+        {access.allowedViews
+          .filter((view) => view !== "home")
+          .map((view) => (
+            <Surface className="admin-home-row" key={view}>
+              {view === "content" ? (
+                <AnimateFilter size={20} aria-hidden="true" />
+              ) : view === "review" ? (
+                <AnimateShieldCheck size={20} aria-hidden="true" />
+              ) : (
+                <AnimateTerminal size={20} aria-hidden="true" />
+              )}
+              <strong>{adminViewLabel(t, view)}</strong>
+              <Badge tone="success">{t("shared.available")}</Badge>
+              <Button onClick={() => onViewChange(view)} variant="ghost">
+                {t("shared.open")}
+              </Button>
+            </Surface>
+          ))}
       </div>
     </section>
   );

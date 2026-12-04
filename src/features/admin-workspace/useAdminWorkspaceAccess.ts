@@ -32,9 +32,8 @@ async function loadIdentitySignals(): Promise<AdminIdentitySignals | null> {
   return {
     uid: user.id,
     isAdmin,
-    isModerator: isAdmin ||
-      current?.role_id === 3 ||
-      current?.role_name === "moderator",
+    isModerator:
+      isAdmin || current?.role_id === 3 || current?.role_name === "moderator",
   };
 }
 
@@ -45,11 +44,14 @@ export function useAdminWorkspaceAccess() {
 
   useEffect(() => {
     let active = true;
+    let generation = 0;
     const load = async () => {
+      const request = ++generation;
+      const current = () => active && request === generation;
       try {
         const identity = await loadIdentitySignals();
         if (!identity) {
-          if (active) setState({ kind: "denied" });
+          if (current()) setState({ kind: "denied" });
           return;
         }
         const [workspaceResult, walletResult] = await Promise.allSettled([
@@ -107,7 +109,7 @@ export function useAdminWorkspaceAccess() {
           capabilities,
           walletCapabilities,
         );
-        if (!active) return;
+        if (!current()) return;
         setState(
           access.allowedViews.length
             ? { kind: "ready", access }
@@ -115,12 +117,14 @@ export function useAdminWorkspaceAccess() {
         );
       } catch (error: unknown) {
         console.error("Admin workspace access failed", error);
-        if (active) setState(adminWorkspaceFailureState(error));
+        if (current()) setState(adminWorkspaceFailureState(error));
       }
     };
     void load();
+    window.addEventListener("rinspace-session-changed", load);
     return () => {
       active = false;
+      window.removeEventListener("rinspace-session-changed", load);
     };
   }, []);
 

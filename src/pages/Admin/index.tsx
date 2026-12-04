@@ -25,12 +25,14 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { Helmet } from "react-helmet-async";
 import { Link, useSearchParams } from "react-router-dom";
 
 import SiteTopbar from "@/components/SiteTopbarShell";
+import { useAdminSettingsGuard } from "@/features/admin-workspace/AdminSettingsActions";
 import AvatarName from "@/components/AvatarName";
 import ConfirmActionDialog from "@/components/ConfirmActionDialog";
 import LoadingState from "@/components/LoadingState";
@@ -439,7 +441,9 @@ export function AdminContentManagement({
   const locale = useResolvedLocale();
   const [tab, setTab] = useState<AdminTab>(section);
   const isModerator = true;
-  const announcementAccess = useAnnouncementAccess(isAdmin || tab === "announcements");
+  const announcementAccess = useAnnouncementAccess(
+    isAdmin || tab === "announcements",
+  );
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busyKey, setBusyKey] = useState("");
@@ -449,11 +453,15 @@ export function AdminContentManagement({
   );
   const [blogLoading, setBlogLoading] = useState(false);
   const [blogPage, setBlogPage] = useState(1);
+  const [blogSearch, setBlogSearch] = useState("");
+  const [blogQuery, setBlogQuery] = useState("");
   const [bookResult, setBookResult] = useState<AdminContentPageResponse | null>(
     null,
   );
   const [bookLoading, setBookLoading] = useState(false);
   const [bookPage, setBookPage] = useState(1);
+  const [bookSearch, setBookSearch] = useState("");
+  const [bookQuery, setBookQuery] = useState("");
   const [discussionResult, setDiscussionResult] =
     useState<AdminContentPageResponse | null>(null);
   const [discussionLoading, setDiscussionLoading] = useState(false);
@@ -505,6 +513,9 @@ export function AdminContentManagement({
   const [tagItems, setTagItems] = useState<TagPageItem[]>([]);
   const [tagCount, setTagCount] = useState(0);
   const [tagPage, setTagPage] = useState(1);
+  const [tagSearch, setTagSearch] = useState("");
+  const [tagQuery, setTagQuery] = useState("");
+  const listRequests = useRef({ blog: 0, book: 0, tag: 0 });
   const [tagLoading, setTagLoading] = useState(false);
   const [permissionRules, setPermissionRules] = useState<
     CultivationPermissionRule[]
@@ -514,6 +525,10 @@ export function AdminContentManagement({
   >({});
   const [permissionLoading, setPermissionLoading] = useState(false);
   const [permissionSaving, setPermissionSaving] = useState(false);
+  const permissionDirty = permissionRules.some(
+    (rule) => (permissionDrafts[rule.key] ?? rule.minRank) !== rule.minRank,
+  );
+  useAdminSettingsGuard(tab === "cultivation" && permissionDirty);
   const [pendingAction, setPendingAction] = useState<PendingAdminAction | null>(
     null,
   );
@@ -540,42 +555,50 @@ export function AdminContentManagement({
   }, [section]);
 
   const loadBlogs = useCallback(async () => {
+    const request = ++listRequests.current.blog;
     setBlogLoading(true);
     setError("");
     try {
       const result = await loadAdminContentPage({
         type: "blog",
         page: blogPage,
+        query: blogQuery || undefined,
         pageSize,
         status: "active",
       });
+      if (request !== listRequests.current.blog) return;
       setBlogResult(result);
     } catch (loadError) {
+      if (request !== listRequests.current.blog) return;
       setBlogResult({ items: [], count: 0 });
       setError(localizedErrorMessage(loadError, "admin.contentLoadFailed"));
     } finally {
-      setBlogLoading(false);
+      if (request === listRequests.current.blog) setBlogLoading(false);
     }
-  }, [blogPage]);
+  }, [blogPage, blogQuery]);
 
   const loadBooks = useCallback(async () => {
+    const request = ++listRequests.current.book;
     setBookLoading(true);
     setError("");
     try {
       const result = await loadAdminContentPage({
         type: "book",
         page: bookPage,
+        query: bookQuery || undefined,
         pageSize,
         status: "active",
       });
+      if (request !== listRequests.current.book) return;
       setBookResult(result);
     } catch (loadError) {
+      if (request !== listRequests.current.book) return;
       setBookResult({ items: [], count: 0 });
       setError(localizedErrorMessage(loadError, "admin.contentLoadFailed"));
     } finally {
-      setBookLoading(false);
+      if (request === listRequests.current.book) setBookLoading(false);
     }
-  }, [bookPage]);
+  }, [bookPage, bookQuery]);
 
   const loadDiscussions = useCallback(async () => {
     setDiscussionLoading(true);
@@ -708,24 +731,28 @@ export function AdminContentManagement({
   }, []);
 
   const loadTags = useCallback(async () => {
+    const request = ++listRequests.current.tag;
     setTagLoading(true);
     setError("");
     try {
       const result = await loadTagPage({
         page: tagPage,
+        slugName: tagQuery || undefined,
         pageSize,
         queryCond: "newest",
       });
+      if (request !== listRequests.current.tag) return;
       setTagItems(result.items);
       setTagCount(result.count);
     } catch (loadError) {
+      if (request !== listRequests.current.tag) return;
       setTagItems([]);
       setTagCount(0);
       setError(localizedErrorMessage(loadError, "admin.tagLoadFailed"));
     } finally {
-      setTagLoading(false);
+      if (request === listRequests.current.tag) setTagLoading(false);
     }
-  }, [tagPage]);
+  }, [tagPage, tagQuery]);
 
   useEffect(() => {
     if (isAdmin && tab === "blogs") void loadBlogs();
@@ -1450,65 +1477,71 @@ export function AdminContentManagement({
               ? t("shared.processing")
               : t("content.actions.editTags")}
           </Button>
-          <SegmentedControl
-            label={t("content.labels.visibility", { title: item.title })}
-            value={sourceVisibility}
+          <div className="admin-content-state-control">
+            <span>{t("content.labels.sourceVisibility")}</span>
+            <SegmentedControl
+              label={t("content.labels.visibility", { title: item.title })}
+              value={sourceVisibility}
+              items={[
+                {
+                  value: "open",
+                  label: t("content.labels.sourceOpen"),
+                  disabled: isBusy,
+                },
+                {
+                  value: "private",
+                  label: adminStatusLabel(t, "private"),
+                  disabled: isBusy,
+                },
+              ]}
+              onValueChange={(value) =>
+                void changeContentPublishing(contentTab, item, pageState, value)
+              }
+            />
+          </div>
+          <div className="admin-content-state-control">
+            <span>{t("content.labels.pagePublication")}</span>
+            <SegmentedControl
+              label={t("content.labels.publicationState", {
+                title: item.title,
+              })}
+              value={pageState}
+              items={[
+                {
+                  value: "published",
+                  label: t("content.actions.publish"),
+                  disabled: isBusy,
+                },
+                {
+                  value: "draft",
+                  label: adminStatusLabel(t, "draft"),
+                  disabled: isBusy,
+                },
+              ]}
+              onValueChange={(value) =>
+                void changeContentPublishing(
+                  contentTab,
+                  item,
+                  value,
+                  sourceVisibility,
+                )
+              }
+            />
+          </div>
+          <RowActionMenu
             items={[
               {
-                value: "open",
-                label: adminStatusLabel(t, "available"),
-                disabled: isBusy,
-              },
-              {
-                value: "private",
-                label: adminStatusLabel(t, "private"),
-                disabled: isBusy,
-              },
-            ]}
-            onValueChange={(value) =>
-              void changeContentPublishing(contentTab, item, pageState, value)
-            }
-          />
-          <SegmentedControl
-            label={t("content.labels.publicationState", { title: item.title })}
-            value={pageState}
-            items={[
-              {
-                value: "published",
-                label: t("content.actions.publish"),
-                disabled: isBusy,
-              },
-              {
-                value: "draft",
-                label: adminStatusLabel(t, "draft"),
-                disabled: isBusy,
+                label: t("content.actions.delete"),
+                disabled: Boolean(busyKey),
+                onClick: () =>
+                  setPendingAction({
+                    kind: "content-delete",
+                    tab: contentTab,
+                    item,
+                  }),
               },
             ]}
-            onValueChange={(value) =>
-              void changeContentPublishing(
-                contentTab,
-                item,
-                value,
-                sourceVisibility,
-              )
-            }
           />
-          <Button
-            variant="destructive"
-            type="button"
-            disabled={Boolean(busyKey)}
-            onClick={() =>
-              setPendingAction({
-                kind: "content-delete",
-                tab: contentTab,
-                item,
-              })
-            }
-          >
-            {busyKey === `delete-${contentTab}-${item.id}`
-              ? t("shared.processing")
-              : t("content.actions.delete")}
-          </Button>
         </div>
       </article>
     );
@@ -1709,6 +1742,7 @@ export function AdminContentManagement({
             min={0}
             step={1}
             value={value}
+            disabled={permissionSaving}
             aria-label={t("content.permissions.minimumRank", {
               label: ruleLabel,
             })}
@@ -1813,13 +1847,24 @@ export function AdminContentManagement({
       : t("content.tabs.questions")
     : "";
   const visibleTabs: AdminContentSection[] = isAdmin
-    ? ["blogs", "books", ...(announcementAccess.state === "allowed" || tab === "announcements"
-      ? ["announcements" as const] : []), "users", "tags", "cultivation"]
+    ? [
+        "blogs",
+        "books",
+        ...(announcementAccess.state === "allowed" || tab === "announcements"
+          ? ["announcements" as const]
+          : []),
+        "users",
+        "tags",
+        "cultivation",
+      ]
     : [];
 
   return (
     <div className="admin-content-management">
       <main className="admin-shell">
+        <header className="admin-refunds-heading">
+          <h1>{t("views.content")}</h1>
+        </header>
         <ConfirmActionDialog
           show={Boolean(pendingAction)}
           title={pendingActionTitle}
@@ -1902,7 +1947,9 @@ export function AdminContentManagement({
             </TabsList>
 
             <section className="admin-board">
-              {tab === "announcements" ? <AnnouncementManagement access={announcementAccess} /> : null}
+              {tab === "announcements" ? (
+                <AnnouncementManagement access={announcementAccess} />
+              ) : null}
               {tab === "blogs" ? (
                 <Surface className="admin-panel">
                   <div className="panel-heading large">
@@ -1915,6 +1962,44 @@ export function AdminContentManagement({
                       </strong>
                     </div>
                   </div>
+                  <form
+                    className="admin-content-search"
+                    role="search"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      setBlogPage(1);
+                      setBlogQuery(blogSearch.trim());
+                    }}
+                  >
+                    <label>
+                      <Input
+                        type="search"
+                        aria-label={t("content.search.title")}
+                        placeholder={t("content.search.title")}
+                        maxLength={500}
+                        value={blogSearch}
+                        onChange={(event) =>
+                          setBlogSearch(event.currentTarget.value)
+                        }
+                      />
+                    </label>
+                    <Button type="submit" disabled={blogLoading}>
+                      {t("content.search.submit")}
+                    </Button>
+                    {blogQuery ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => {
+                          setBlogSearch("");
+                          setBlogQuery("");
+                          setBlogPage(1);
+                        }}
+                      >
+                        {t("shared.reset")}
+                      </Button>
+                    ) : null}
+                  </form>
                   {blogLoading ? <LoadingState variant="compact" /> : null}
                   {blogItems.length ? (
                     <div className="admin-list">
@@ -1945,6 +2030,44 @@ export function AdminContentManagement({
                       </strong>
                     </div>
                   </div>
+                  <form
+                    className="admin-content-search"
+                    role="search"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      setBookPage(1);
+                      setBookQuery(bookSearch.trim());
+                    }}
+                  >
+                    <label>
+                      <Input
+                        type="search"
+                        aria-label={t("content.search.title")}
+                        placeholder={t("content.search.title")}
+                        maxLength={500}
+                        value={bookSearch}
+                        onChange={(event) =>
+                          setBookSearch(event.currentTarget.value)
+                        }
+                      />
+                    </label>
+                    <Button type="submit" disabled={bookLoading}>
+                      {t("content.search.submit")}
+                    </Button>
+                    {bookQuery ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => {
+                          setBookSearch("");
+                          setBookQuery("");
+                          setBookPage(1);
+                        }}
+                      >
+                        {t("shared.reset")}
+                      </Button>
+                    ) : null}
+                  </form>
                   {bookLoading ? <LoadingState variant="compact" /> : null}
                   {bookItems.length ? (
                     <div className="admin-list">
@@ -2227,6 +2350,44 @@ export function AdminContentManagement({
                       </strong>
                     </div>
                   </div>
+                  <form
+                    className="admin-content-search"
+                    role="search"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      setTagPage(1);
+                      setTagQuery(tagSearch.trim());
+                    }}
+                  >
+                    <label>
+                      <Input
+                        type="search"
+                        aria-label={t("content.search.tags")}
+                        placeholder={t("content.search.tags")}
+                        maxLength={500}
+                        value={tagSearch}
+                        onChange={(event) =>
+                          setTagSearch(event.currentTarget.value)
+                        }
+                      />
+                    </label>
+                    <Button type="submit" disabled={tagLoading}>
+                      {t("content.search.submit")}
+                    </Button>
+                    {tagQuery ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => {
+                          setTagSearch("");
+                          setTagQuery("");
+                          setTagPage(1);
+                        }}
+                      >
+                        {t("shared.reset")}
+                      </Button>
+                    ) : null}
+                  </form>
                   {tagLoading ? <LoadingState variant="compact" /> : null}
                   {tagItems.length ? (
                     <div className="admin-list">
@@ -2264,12 +2425,13 @@ export function AdminContentManagement({
                       onSubmit={savePermissions}
                     >
                       <div className="admin-permission-list">
-                        {permissionGroups.map((group) => (
-                          <section
+                        {permissionGroups.map((group, index) => (
+                          <details
                             className="admin-permission-group"
                             key={group.key}
+                            open={index === 0}
                           >
-                            <div className="admin-permission-group-head">
+                            <summary className="admin-permission-group-head">
                               <strong>{group.label}</strong>
                               <span>
                                 {t("content.counts.items", {
@@ -2280,24 +2442,41 @@ export function AdminContentManagement({
                                   ),
                                 })}
                               </span>
-                            </div>
+                            </summary>
                             <div className="admin-permission-group-list">
                               {group.items.map(renderPermissionRule)}
                             </div>
-                          </section>
+                          </details>
                         ))}
                       </div>
-                      <div className="admin-permission-actions">
+                      <div className="admin-permission-actions admin-settings-actions">
+                        <p role="status">
+                          {permissionDirty
+                            ? t("settings.unsaved")
+                            : t("settings.upToDate")}
+                        </p>
                         <Button
                           type="button"
-                          disabled={permissionSaving}
-                          onClick={() => void loadPermissions()}
+                          disabled={permissionSaving || !permissionDirty}
+                          onClick={() => {
+                            setPermissionDrafts(
+                              Object.fromEntries(
+                                permissionRules.map((rule) => [
+                                  rule.key,
+                                  rule.minRank,
+                                ]),
+                              ),
+                            );
+                            setError("");
+                            setNotice("");
+                          }}
                         >
-                          {t("shared.reset")}
+                          {t("shared.cancel")}
                         </Button>
                         <Button
                           variant="primary"
                           pending={permissionSaving}
+                          disabled={!permissionDirty || permissionSaving}
                           type="submit"
                         >
                           {permissionSaving

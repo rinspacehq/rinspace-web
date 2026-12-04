@@ -5,10 +5,14 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
+import { ensureLocaleNamespaces } from "@/i18n";
+beforeAll(async () => { await ensureLocaleNamespaces("zh-CN", ["admin"]); });
 import { WalletRiskView } from "./WalletRiskView";
 vi.mock('./ReaderLearningAdminPanel', () => ({ ReaderLearningAdminPanel: () => null }));
+import { MemoryRouter } from "react-router-dom";
+import { ToastProvider } from "components/ui";
 import { ModelPricingView } from "./ModelPricingView";
 import {
   agentMicrosToYuan,
@@ -326,26 +330,30 @@ beforeEach(() => {
   });
 });
 
+function renderPricing(section = "agent", canConfigure = true) {
+  return render(<MemoryRouter initialEntries={[`/admin?view=pricing&pricingSection=${section}`]}>
+    <ToastProvider><ModelPricingView uid="risk-reviewer" canConfigure={canConfigure} /></ToastProvider>
+  </MemoryRouter>);
+}
+
 it("keeps recharge and model pricing in its own admin view", async () => {
-  render(<ModelPricingView uid="risk-reviewer" canConfigure={false} />);
+  renderPricing("recharge", false);
   expect(
     screen.getByRole("heading", { name: /模型与费率|pricing\.title/ }),
   ).toBeTruthy();
   expect(await screen.findByText("¥1000.00")).toBeTruthy();
   expect(screen.getByText("approved default")).toBeTruthy();
-  expect(await screen.findByText("琳的善功费用")).toBeTruthy();
-  expect(await screen.findByText("DeepSeek 官方价格")).toBeTruthy();
-  expect(
-    screen.getByText("人民币元／百万 token", { exact: false }),
-  ).toBeTruthy();
-  expect(screen.getByText("¥8")).toBeTruthy();
-  expect(screen.getByText("disabled")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "申请调整" })).toBeNull();
   expect(screen.queryByRole("switch", { name: "真实充值" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "琳对话" }));
+  expect(await screen.findByText("琳的善功费用")).toBeTruthy();
+  fireEvent.click(screen.getByText("DeepSeek 官方价格"));
+  expect(await screen.findByText("¥8")).toBeTruthy();
+  expect(screen.getByText("disabled")).toBeTruthy();
+
 });
 
 it("submits and adopts the authoritative recharge switch state", async () => {
-  render(<ModelPricingView uid="risk-reviewer" canConfigure />);
+  renderPricing("recharge");
   const policyPanel = within(
     document.getElementById("wallet-risk-policy") as HTMLElement,
   );
@@ -354,10 +362,10 @@ it("submits and adopts the authoritative recharge switch state", async () => {
   });
   expect(rechargeSwitch.getAttribute("data-state")).toBe("unchecked");
   fireEvent.click(rechargeSwitch);
-  fireEvent.change(policyPanel.getByLabelText("本次调整理由"), {
+  fireEvent.change(policyPanel.getByLabelText("备注（选填）"), {
     target: { value: "enable reviewed recharge" },
   });
-  fireEvent.click(policyPanel.getByRole("button", { name: "申请调整" }));
+  fireEvent.click(policyPanel.getByRole("button", { name: "保存" }));
   await waitFor(() =>
     expect(updateWalletAdminPolicy).toHaveBeenCalledWith(
       "risk-reviewer",
@@ -374,7 +382,7 @@ it("submits and adopts the authoritative recharge switch state", async () => {
 });
 
 it("submits a complete versioned Rin price with the existing policy permission", async () => {
-  render(<ModelPricingView uid="risk-reviewer" canConfigure />);
+  renderPricing("chat");
   await screen.findByText("琳的善功费用");
   const rinPanel = within(
     document.getElementById("wallet-risk-ai-price") as HTMLElement,
@@ -389,10 +397,10 @@ it("submits a complete versioned Rin price with the existing policy permission",
   fireEvent.change(rinPanel.getByLabelText("单日善功上限"), {
     target: { value: "20" },
   });
-  fireEvent.change(rinPanel.getByLabelText("本次调整理由"), {
+  fireEvent.change(rinPanel.getByLabelText("备注（选填）"), {
     target: { value: "configured" },
   });
-  fireEvent.click(rinPanel.getByRole("button", { name: "保存费用" }));
+  fireEvent.click(rinPanel.getByRole("button", { name: "保存" }));
   await waitFor(() =>
     expect(updateWalletAdminAIPrice).toHaveBeenCalledWith(
       "risk-reviewer",
@@ -411,7 +419,11 @@ it("submits a complete versioned Rin price with the existing policy permission",
 });
 
 it("renders exact Agent audit gaps and submits a complete emergency policy update", async () => {
-  render(<ModelPricingView uid="risk-reviewer" canConfigure />);
+  const usageView = renderPricing("usage");
+  expect(await screen.findByText("结果待查证")).toBeTruthy();
+  expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(3);
+  usageView.unmount();
+  renderPricing();
   const agentPanel = within(
     await screen
       .findByText("琳 Agent 定价与审计")
@@ -419,15 +431,13 @@ it("renders exact Agent audit gaps and submits a complete emergency policy updat
         (title) => title.closest("#wallet-risk-agent-policy") as HTMLElement,
       ),
   );
-  expect(agentPanel.getByText("结果待查证")).toBeTruthy();
-  expect(agentPanel.getAllByText("—").length).toBeGreaterThanOrEqual(3);
   fireEvent.click(
-    agentPanel.getByRole("switch", { name: /允许新的 Agent 回合/ }),
+    agentPanel.getByRole("switch", { name: /启用琳 Agent/ }),
   );
-  fireEvent.change(agentPanel.getByLabelText("本次调整理由"), {
+  fireEvent.change(agentPanel.getByLabelText("备注（选填）"), {
     target: { value: "emergency disable" },
   });
-  fireEvent.click(agentPanel.getByRole("button", { name: "保存 Agent 策略" }));
+  fireEvent.click(agentPanel.getByRole("button", { name: "保存" }));
   await waitFor(() =>
     expect(updateWalletAdminAgentPolicy).toHaveBeenCalledWith(
       "risk-reviewer",
@@ -442,29 +452,21 @@ it("renders exact Agent audit gaps and submits a complete emergency policy updat
   );
 });
 
-it("explains why an Agent policy cannot be saved without a change reason", async () => {
-  vi.mocked(updateWalletAdminAgentPolicy).mockClear();
-  render(<ModelPricingView uid="risk-reviewer" canConfigure />);
-  const agentPanel = within(
-    await screen
-      .findByText("琳 Agent 定价与审计")
-      .then(
-        (title) => title.closest("#wallet-risk-agent-policy") as HTMLElement,
-      ),
-  );
-  fireEvent.click(await agentPanel.findByRole("button", { name: "保存 Agent 策略" }));
-  expect(
-    await agentPanel.findByText("请填写本次调整理由后再保存。"),
-  ).toBeTruthy();
-  expect(updateWalletAdminAgentPolicy).not.toHaveBeenCalled();
+it("saves an ordinary Agent update with an automatic audit summary", async () => {
+  renderPricing();
+  fireEvent.change(await screen.findByLabelText("单任务最大迭代"), { target: { value: "25" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存" }));
+  await waitFor(() => expect(updateWalletAdminAgentPolicy).toHaveBeenCalledWith(
+    "risk-reviewer", expect.any(String), expect.objectContaining({ maxIterations: 25, reason: "调整琳 Agent 设置" }),
+  ));
 });
 
 it("creates a new immutable provider version when admin changes its rate", async () => {
-  render(<ModelPricingView uid="risk-reviewer" canConfigure />);
+  renderPricing();
   const panel = within(await screen.findByText("琳 Agent 定价与审计").then(title => title.closest("#wallet-risk-agent-policy") as HTMLElement));
   fireEvent.change(panel.getByLabelText("提供商输入价（人民币元／百万 token）"), { target: { value: "2.5" } });
-  fireEvent.change(panel.getByLabelText("本次调整理由"), { target: { value: "更新供应商输入价" } });
-  fireEvent.click(panel.getByRole("button", { name: "保存 Agent 策略" }));
+  fireEvent.change(panel.getByLabelText("备注（选填）"), { target: { value: "更新供应商输入价" } });
+  fireEvent.click(panel.getByRole("button", { name: "保存" }));
   await waitFor(() => expect(updateWalletAdminAgentPolicy).toHaveBeenCalledWith(
     "risk-reviewer", expect.any(String), expect.objectContaining({
       providerPriceVersion: expect.stringMatching(/^deepseek-flash-cny-admin-/),
@@ -474,11 +476,11 @@ it("creates a new immutable provider version when admin changes its rate", async
 });
 
 it("saves the Reader test switch through the admin API", async () => {
-  render(<ModelPricingView uid="risk-reviewer" canConfigure />);
-  const panel = within(await screen.findByText("琳 Agent 定价与审计").then(title => title.closest("#wallet-risk-agent-policy") as HTMLElement));
+  renderPricing("reader");
+  const panel = within(await screen.findByRole("heading", { name: "Reader 琳测试模式" }).then(title => title.closest("#wallet-risk-agent-policy") as HTMLElement));
   fireEvent.click(await panel.findByRole("switch", { name: "允许免登录试用，测试调用不扣善功" }));
   fireEvent.change(panel.getByLabelText("每天最多调用（1–10000）"), { target: { value: "2000" } });
-  fireEvent.click(panel.getByRole("button", { name: "保存测试模式" }));
+  fireEvent.click(panel.getByRole("button", { name: "保存" }));
   await waitFor(() => expect(updateWalletAdminReaderTestMode).toHaveBeenCalledWith(
     "risk-reviewer", 1, true, 2000, 3, 4096, "调整 Reader 琳测试模式",
   ));
@@ -487,7 +489,7 @@ it("saves the Reader test switch through the admin API", async () => {
 
 it("applies exact DeepSeek peak pricing without changing Agent budgets", async () => {
   vi.mocked(updateWalletAdminAgentPolicy).mockClear();
-  render(<ModelPricingView uid="risk-reviewer" canConfigure />);
+  renderPricing();
   const agentPanel = within(
     await screen
       .findByText("琳 Agent 定价与审计")
@@ -495,12 +497,13 @@ it("applies exact DeepSeek peak pricing without changing Agent budgets", async (
         (title) => title.closest("#wallet-risk-agent-policy") as HTMLElement,
       ),
   );
+  fireEvent.click(agentPanel.getByText("价格与成本"));
   fireEvent.click(
     agentPanel.getByRole("button", {
       name: "应用 DeepSeek 高峰价 × 1.5",
     }),
   );
-  fireEvent.click(agentPanel.getByRole("button", { name: "保存 Agent 策略" }));
+  fireEvent.click(agentPanel.getByRole("button", { name: "保存" }));
   await waitFor(() =>
     expect(updateWalletAdminAgentPolicy).toHaveBeenCalledWith(
       "risk-reviewer",
@@ -555,7 +558,7 @@ it("turns the disabled bootstrap into a reviewed, saveable Agent policy", async 
     }),
   );
 
-  render(<ModelPricingView uid="risk-reviewer" canConfigure />);
+  renderPricing();
   const agentPanel = within(
     await screen
       .findByText("琳 Agent 定价与审计")
@@ -567,12 +570,12 @@ it("turns the disabled bootstrap into a reviewed, saveable Agent policy", async 
     (agentPanel.getByLabelText("提供商价格版本") as HTMLInputElement).value,
   ).toBe("deepseek-flash-cny-peak-20261030");
   fireEvent.click(
-    agentPanel.getByRole("switch", { name: /允许新的 Agent 回合/ }),
+    agentPanel.getByRole("switch", { name: /启用琳 Agent/ }),
   );
   expect(
-    (agentPanel.getByLabelText("本次调整理由") as HTMLInputElement).value,
+    (agentPanel.getByLabelText("备注（选填）") as HTMLInputElement).value,
   ).toBe("启用 Agent");
-  fireEvent.click(agentPanel.getByRole("button", { name: "保存 Agent 策略" }));
+  fireEvent.click(agentPanel.getByRole("button", { name: "保存" }));
 
   await waitFor(() =>
     expect(updateWalletAdminAgentPolicy).toHaveBeenCalledWith(

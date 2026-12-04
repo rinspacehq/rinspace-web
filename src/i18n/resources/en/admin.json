@@ -44,10 +44,20 @@
     "roleAdmin": "Administrator",
     "roleReviewer": "Review member"
   },
-  "home": { "title": "Administration" },
+  "home": {
+    "title": "Administration"
+  },
   "pricing": {
     "title": "Models & pricing",
-    "description": "Manage recharge, Rin chat, and Rin Agent pricing, limits, and audits in one place."
+    "description": "Manage prices, usage limits, and call records.",
+    "sectionsLabel": "Pricing and usage settings",
+    "sections": {
+      "agent": "Lin Agent",
+      "chat": "Lin chat",
+      "reader": "Reader",
+      "recharge": "Recharge",
+      "usage": "Usage"
+    }
   },
   "refunds": {
     "title": "Refund review",
@@ -147,7 +157,7 @@
     "loadFailed": "The recharge policy is temporarily unavailable.",
     "invalidLimit": "Enter a positive CNY amount in 0.1-yuan increments.",
     "verifyFailed": "This security verification could not be started.",
-    "updateUnknown": "The update result could not be confirmed. The current version was reloaded; verify it before acting again.",
+    "updateUnknown": "Save could not be confirmed. Your draft is preserved. Retry the same change or refresh to check current settings.",
     "confirm": "Confirm change"
   },
   "rinPrice": {
@@ -167,7 +177,7 @@
     "save": "Save pricing",
     "loadFailed": "Rin pricing is temporarily unavailable.",
     "invalid": "Enter valid SG amounts, limits, and a daily turn count.",
-    "updateUnknown": "The result is unknown. The current version was reloaded.",
+    "updateUnknown": "Save could not be confirmed. Your draft is preserved. Retry the same change or refresh to check current settings.",
     "providerTitle": "Official DeepSeek prices",
     "providerMetric": "Metric",
     "inputCacheHit": "Input (cache hit)",
@@ -195,7 +205,7 @@
     "dailySg": "Daily SG limit",
     "dailyTokens": "Daily token limit",
     "reason": "Last change reason",
-    "enable": "Allow new Agent turns (switch off for emergency disable)",
+    "enable": "Enable Lin Agent (applied on save)",
     "providerInputRate": "Provider input rate (CNY / million tokens)",
     "providerCachedRate": "Provider cached-input rate (CNY / million tokens)",
     "providerOutputRate": "Provider output rate (CNY / million tokens)",
@@ -228,7 +238,7 @@
     "invalid": "Check the price version, rates, budgets, calls, and token limits.",
     "reasonRequired": "Enter a reason for this change before saving.",
     "permissionDenied": "No permission to save.",
-    "versionConflict": "Policy changed. Review and retry.",
+    "versionConflict": "Settings changed elsewhere. Your draft is preserved; refresh and review before saving.",
     "priceVersionConflict": "This provider price version has different rates. Submit again.",
     "updateUnknown": "Save failed. Your input was kept. Check the error code and retry.",
     "auditTitle": "Model-turn audit",
@@ -370,7 +380,10 @@
       "visibility": "{{title}} visibility",
       "publicationState": "{{title}} publication state",
       "tags": "{{title}} tags",
-      "managementActions": "Management actions for {{title}}"
+      "managementActions": "Management actions for {{title}}",
+      "sourceVisibility": "Source access",
+      "sourceOpen": "Public",
+      "pagePublication": "Page publication"
     },
     "counts": {
       "answers_one": "{{displayCount}} answer",
@@ -425,7 +438,9 @@
       "ariaLabel": "Administration content tags",
       "save": "Save tags"
     },
-    "user": { "removeContent": "Hide content too" },
+    "user": {
+      "removeContent": "Hide content too"
+    },
     "delete": {
       "title": "Confirm delete",
       "tagTitle": "Confirm tag deletion",
@@ -564,6 +579,11 @@
           "description": "Legacy broad permission for viewing and handling reports"
         }
       }
+    },
+    "search": {
+      "title": "Search title or content",
+      "submit": "Search",
+      "tags": "Search tag names"
     }
   },
   "review": {
@@ -773,5 +793,21 @@
     "loadFailed": "Learning test settings could not be loaded.",
     "saveFailed": "Save could not be confirmed. Refresh to check.",
     "conflict": "Settings changed. Refresh before editing."
+  },
+  "settings": {
+    "note": "Note (optional)",
+    "saved": "Saved",
+    "unsaved": "Unsaved changes",
+    "upToDate": "Settings are up to date",
+    "leaveConfirm": "Discard unsaved changes and leave?",
+    "rechargeReason": "Update recharge settings",
+    "chatReason": "Update Lin chat settings",
+    "agentReason": "Update Lin Agent settings",
+    "currentPolicy": "Current settings and history",
+    "usageLimits": "Task and daily limits",
+    "pricesAndCosts": "Prices and costs",
+    "auditWindow": "Latest 50 calls. Filter by account, task, and date.",
+    "previous": "Previous",
+    "next": "Next"
   }
 }

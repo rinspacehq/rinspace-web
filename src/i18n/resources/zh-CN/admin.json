@@ -34,17 +34,30 @@
     "save": "保存",
     "saving": "保存中"
   },
-  "access": { "denied": "需要权限", "unavailable": "管理功能暂不可用" },
+  "access": {
+    "denied": "需要权限",
+    "unavailable": "管理功能暂不可用"
+  },
   "shell": {
     "navigation": "管理中心导航",
     "navigationName": "管理",
     "roleAdmin": "管理员",
     "roleReviewer": "审核成员"
   },
-  "home": { "title": "管理中心" },
+  "home": {
+    "title": "管理中心"
+  },
   "pricing": {
     "title": "模型与费率",
-    "description": "统一管理充值、琳聊天与琳 Agent 的价格、限额和审计。"
+    "description": "管理价格、使用额度与调用记录。",
+    "sectionsLabel": "定价与用量设置",
+    "sections": {
+      "agent": "琳 Agent",
+      "chat": "琳对话",
+      "reader": "阅读器",
+      "recharge": "充值",
+      "usage": "用量记录"
+    }
   },
   "refunds": {
     "title": "退款审核",
@@ -144,7 +157,7 @@
     "loadFailed": "充值规则暂时无法加载。",
     "invalidLimit": "请输入大于零且精确到角的人民币金额。",
     "verifyFailed": "无法发起本次安全核验。",
-    "updateUnknown": "更新结果暂时无法确认，已重新读取当前版本；请先核对后再操作。",
+    "updateUnknown": "保存结果未能确认，修改已保留。可重试同一修改，或刷新核对当前配置。",
     "confirm": "确认调整"
   },
   "rinPrice": {
@@ -164,7 +177,7 @@
     "save": "保存费用",
     "loadFailed": "琳的费用暂时无法加载。",
     "invalid": "请输入有效的善功、上限与轮数。",
-    "updateUnknown": "更新结果暂时无法确认，已重新读取当前版本。",
+    "updateUnknown": "保存结果未能确认，修改已保留。可重试同一修改，或刷新核对当前配置。",
     "providerTitle": "DeepSeek 官方价格",
     "providerMetric": "项目",
     "inputCacheHit": "输入（缓存命中）",
@@ -192,7 +205,7 @@
     "dailySg": "单日善功上限",
     "dailyTokens": "单日 token 上限",
     "reason": "上次调整理由",
-    "enable": "允许新的 Agent 回合（关闭即紧急停用）",
+    "enable": "启用琳 Agent（保存后生效）",
     "providerInputRate": "提供商输入价（人民币元／百万 token）",
     "providerCachedRate": "提供商缓存输入价（人民币元／百万 token）",
     "providerOutputRate": "提供商输出价（人民币元／百万 token）",
@@ -225,7 +238,7 @@
     "invalid": "请核对价格版本、费率、预算、调用与 token 上限。",
     "reasonRequired": "请填写本次调整理由后再保存。",
     "permissionDenied": "无权保存策略。",
-    "versionConflict": "策略已更新，请确认后重试。",
+    "versionConflict": "配置已被其他管理员更新。你的修改已保留，请刷新后重新核对。",
     "priceVersionConflict": "此提供商价格版本已记录其他费率，请重新提交。",
     "updateUnknown": "保存失败，输入已保留。请检查错误代码后重试。",
     "auditTitle": "模型回合审计",
@@ -367,7 +380,10 @@
       "visibility": "{{title}} 可见性",
       "publicationState": "{{title}} 发布状态",
       "tags": "{{title}} 标签",
-      "managementActions": "{{title}} 管理操作"
+      "managementActions": "{{title}} 管理操作",
+      "sourceVisibility": "源码权限",
+      "sourceOpen": "公开",
+      "pagePublication": "页面发布"
     },
     "counts": {
       "answers_one": "{{displayCount}} 个回答",
@@ -381,7 +397,11 @@
       "votes_one": "{{displayCount}} 个赞",
       "votes_other": "{{displayCount}} 个赞"
     },
-    "roles": { "admin": "管理员", "member": "成员", "moderator": "版主" },
+    "roles": {
+      "admin": "管理员",
+      "member": "成员",
+      "moderator": "版主"
+    },
     "durations": {
       "24h": "24 小时",
       "72h": "72 小时",
@@ -418,7 +438,9 @@
       "ariaLabel": "管理台内容标签",
       "save": "保存标签"
     },
-    "user": { "removeContent": "同步隐藏内容" },
+    "user": {
+      "removeContent": "同步隐藏内容"
+    },
     "delete": {
       "title": "确认删除",
       "tagTitle": "确认删除标签",
@@ -460,7 +482,10 @@
           "label": "发布讨论",
           "description": "创建讨论帖"
         },
-        "dynamic.create": { "label": "发布动态", "description": "发布短动态" },
+        "dynamic.create": {
+          "label": "发布动态",
+          "description": "发布短动态"
+        },
         "question.create": {
           "label": "提出问题",
           "description": "创建新的问答题目"
@@ -554,6 +579,11 @@
           "description": "旧版宽权限：查看并处理举报"
         }
       }
+    },
+    "search": {
+      "title": "搜索标题或内容",
+      "submit": "搜索",
+      "tags": "搜索标签名称"
     }
   },
   "review": {
@@ -763,5 +793,21 @@
     "loadFailed": "学习验收设置暂时无法加载。",
     "saveFailed": "未能确认保存结果，请刷新查证。",
     "conflict": "设置已变化，请刷新后再编辑。"
+  },
+  "settings": {
+    "note": "备注（选填）",
+    "saved": "已保存",
+    "unsaved": "有未保存的修改",
+    "upToDate": "已是最新配置",
+    "leaveConfirm": "有未保存的修改，确定放弃并离开吗？",
+    "rechargeReason": "调整充值设置",
+    "chatReason": "调整琳对话设置",
+    "agentReason": "调整琳 Agent 设置",
+    "currentPolicy": "当前配置与记录",
+    "usageLimits": "任务与每日额度",
+    "pricesAndCosts": "价格与成本",
+    "auditWindow": "最近 50 条调用记录，可按账户、任务和时间筛选。",
+    "previous": "上一页",
+    "next": "下一页"
   }
 }

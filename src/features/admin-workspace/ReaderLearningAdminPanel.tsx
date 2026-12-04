@@ -84,7 +84,7 @@ export function ReaderLearningAdminPanel({ uid, canConfigure }: { uid: string; c
     });
   }
   const disabled = !canConfigure || busy;
-  return <section aria-labelledby="reader-learning-admin-title">
+  return <section className="admin-reader-learning" aria-labelledby="reader-learning-admin-title">
     <div className="admin-agent-audit-heading">
       <h3 id="reader-learning-admin-title">{t('learningAdmin.title')}</h3>
       <Button type="button" variant="secondary" disabled={busy} onClick={() => setReload(value => value + 1)}>{t('shared.refresh')}</Button>
