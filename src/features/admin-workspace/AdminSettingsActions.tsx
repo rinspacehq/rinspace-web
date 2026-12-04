@@ -77,7 +77,7 @@ export function AdminSettingsActions({
               ? t("shared.saving")
               : dirty
                 ? t("settings.unsaved")
-                : success || t("settings.upToDate")}
+                : success || ""}
           </p>
         )}
       </div>

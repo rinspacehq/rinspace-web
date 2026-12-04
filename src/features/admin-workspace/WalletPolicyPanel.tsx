@@ -93,7 +93,7 @@ export function WalletPolicyPanel({
       setLimit(formatFenAsYuan(BigInt(value.dailyRechargeLimitFen)));
       setRechargeEnabled(value.rechargeEnabled);
       setReason("");
-      setSuccess(t("settings.saved"));
+      setSuccess(t("agent.saved"));
     } catch {
       setError(t("policy.updateUnknown"));
     } finally {
@@ -321,7 +321,7 @@ export function RinAIPricePanel({
       );
       setPolicy(value);
       setReason("");
-      setSuccess(t("settings.saved"));
+      setSuccess(t("agent.saved"));
     } catch {
       setError(t("rinPrice.updateUnknown"));
     } finally {
