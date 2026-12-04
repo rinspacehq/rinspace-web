@@ -1,15 +1,40 @@
-\documentclass[11pt,openany]{book}
+\documentclass[b5paper,11pt,openany]{book}
 \usepackage{ifxetex}
 \ifxetex
-  \usepackage[UTF8]{ctex}
+  \usepackage[UTF8,fontset=fandol,scheme=chinese,heading=true]{ctex}
+  \usepackage[b5paper,textwidth=132mm,textheight=198mm,centering,headheight=15pt,headsep=6mm]{geometry}
+  \usepackage{fancyhdr}
+  \pagestyle{fancy}
+  \fancyhf{}
+  \fancyhead[LE,RO]{\small\thepage}
+  \fancyhead[RE]{\small\nouppercase{\leftmark}}
+  \fancyhead[LO]{\small\nouppercase{\rightmark}}
+  \renewcommand{\headrulewidth}{0pt}
+  \renewcommand{\chaptermark}[1]{\markboth{第\thechapter 章\quad #1}{}}
+  \renewcommand{\sectionmark}[1]{\markright{\thesection\quad #1}}
+  \usepackage[expansion=false]{microtype}
+  \usepackage[font=small,labelfont=bf,labelsep=quad]{caption}
+  \ctexset{
+    chapter = {format=\Large\bfseries,name={第,章},number=\arabic{chapter},beforeskip=0pt,afterskip=18pt},
+    section = {format=\large\bfseries,beforeskip=14pt,afterskip=8pt},
+    subsection = {format=\normalsize\bfseries,beforeskip=12pt,afterskip=6pt}
+  }
+  \linespread{1.18}
+  \setlength{\parindent}{2em}
+  \setlength{\parskip}{0.15em}
+  \setlength{\emergencystretch}{2em}
 \fi
 \usepackage{amsmath,amsfonts,amssymb,amsthm,mathtools}
 \usepackage{mathrsfs,bm,esint}
 \usepackage{graphicx,xcolor}
 \usepackage{tikz,tikz-cd}
-\usepackage{booktabs,longtable,enumitem}
+\usetikzlibrary{arrows.meta,calc,positioning,decorations.markings,decorations.pathreplacing,intersections,patterns}
+\usepackage{booktabs,longtable,array}
+\usepackage[shortlabels]{enumitem}
 \usepackage{float}
-\usepackage{hyperref}
+\usepackage[unicode,bookmarksnumbered]{hyperref}
+\hypersetup{hidelinks}
+\urlstyle{same}
 \graphicspath{{figures/}}
 
 \title{}
@@ -17,6 +42,11 @@
 \date{}
 
 \numberwithin{equation}{section}
+\ifxetex
+  \newtheoremstyle{plain}{6pt}{6pt}{\fangsong}{}{\sffamily\bfseries}{}{1em}{}
+  \newtheoremstyle{definition}{6pt}{6pt}{\normalfont}{}{\sffamily\bfseries}{}{1em}{}
+  \newtheoremstyle{remark}{6pt}{6pt}{\normalfont}{}{\sffamily\bfseries}{}{1em}{}
+\fi
 \theoremstyle{plain}
 \newtheorem{theorem}{定理}[section]
 \newtheorem{lemma}[theorem]{引理}
@@ -25,15 +55,24 @@
 \newtheorem{conjecture}[theorem]{猜想}
 \newtheorem{claim}[theorem]{断言}
 \newtheorem{axiom}[theorem]{公理}
+\newtheorem{hypothesis}[theorem]{假设}
+\newtheorem{definition-theorem}[theorem]{定义--定理}
 \theoremstyle{definition}
 \newtheorem{definition}[theorem]{定义}
 \newtheorem{example}[theorem]{例}
 \newtheorem{exercise}[theorem]{练习}
 \newtheorem{problem}[theorem]{问题}
 \newtheorem{notation}[theorem]{记号}
+\newtheorem{convention}[theorem]{约定}
 \theoremstyle{remark}
 \newtheorem{remark}[theorem]{备注}
 \newtheorem{observation}[theorem]{观察}
+\newtheorem*{theorem*}{定理}
+\newtheorem*{lemma*}{引理}
+\newtheorem*{proposition*}{命题}
+\newtheorem*{corollary*}{推论}
+\newtheorem*{definition*}{定义}
+\newtheorem*{remark*}{备注}
 \renewcommand{\proofname}{证明}
 
 \begin{document}
