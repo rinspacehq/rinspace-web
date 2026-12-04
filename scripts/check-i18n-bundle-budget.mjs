@@ -44,7 +44,12 @@ const publicationPdfBudgetBytes = 256;
 // Phone password setup adds two locales of verification, retry and recovery
 // copy in Settings. The build measured 827 gzip bytes above the retained cap.
 const phonePasswordSettingsBudgetBytes = 1024;
-const totalBudgetBytes = baseFeatureBudgetBytes + markdownDraftRecoveryBudgetBytes + rinPriceAdminBudgetBytes + rinAgentAdminBudgetBytes + rinAgentPolicySaveFeedbackBudgetBytes + localReaderBudgetBytes + readerTestModeBudgetBytes + readerLearningAcceptanceBudgetBytes + publicationPdfBudgetBytes + phonePasswordSettingsBudgetBytes;
+// Section navigation, draft recovery and grouped permissions add two locales of
+// admin labels. The first candidate exceeded the retained cap by 651 gzip bytes;
+// obsolete-key removal and shorter copy recover more than 300 bytes. Reserve
+// 512 bytes for the remaining admin workflow copy; keep chunk and wallet caps.
+const adminSettingsWorkflowBudgetBytes = 512;
+const totalBudgetBytes = baseFeatureBudgetBytes + markdownDraftRecoveryBudgetBytes + rinPriceAdminBudgetBytes + rinAgentAdminBudgetBytes + rinAgentPolicySaveFeedbackBudgetBytes + localReaderBudgetBytes + readerTestModeBudgetBytes + readerLearningAcceptanceBudgetBytes + publicationPdfBudgetBytes + phonePasswordSettingsBudgetBytes + adminSettingsWorkflowBudgetBytes;
 // The wallet owns a
 // separate 4 KiB two-locale read-flow budget. The newly implemented confirmation,
 // storage failure and unknown-result recovery flow owns an additional 1 KiB;
@@ -98,7 +103,7 @@ if (totalGzipBytes - walletGzipBytes > totalBudgetBytes || walletGzipBytes > wal
 
 const report = {
   profile: 'two locales; feature namespaces only; core shell namespaces excluded',
-  budgets: { perChunkGzipBytes: perChunkBudgetBytes, baseFeatureGzipBytes: baseFeatureBudgetBytes, markdownDraftRecoveryGzipBytes: markdownDraftRecoveryBudgetBytes, rinPriceAdminGzipBytes: rinPriceAdminBudgetBytes, rinAgentAdminGzipBytes: rinAgentAdminBudgetBytes, rinAgentPolicySaveFeedbackGzipBytes: rinAgentPolicySaveFeedbackBudgetBytes, localReaderGzipBytes: localReaderBudgetBytes, readerTestModeGzipBytes: readerTestModeBudgetBytes, readerLearningAcceptanceGzipBytes: readerLearningAcceptanceBudgetBytes, publicationPdfBudgetBytes, phonePasswordSettingsGzipBytes: phonePasswordSettingsBudgetBytes, retainedFeatureGzipBytes: totalBudgetBytes, walletReadGzipBytes: walletReadBudgetBytes, walletConversionBudgetBytes: walletConversionBudgetBytes, walletTipGzipBytes: walletTipBudgetBytes, walletRefundGzipBytes: walletRefundBudgetBytes, walletGzipBytes: walletBudgetBytes, totalFeatureGzipBytes: totalBudgetBytes + walletBudgetBytes },
+  budgets: { perChunkGzipBytes: perChunkBudgetBytes, baseFeatureGzipBytes: baseFeatureBudgetBytes, markdownDraftRecoveryGzipBytes: markdownDraftRecoveryBudgetBytes, rinPriceAdminGzipBytes: rinPriceAdminBudgetBytes, rinAgentAdminGzipBytes: rinAgentAdminBudgetBytes, rinAgentPolicySaveFeedbackGzipBytes: rinAgentPolicySaveFeedbackBudgetBytes, localReaderGzipBytes: localReaderBudgetBytes, readerTestModeGzipBytes: readerTestModeBudgetBytes, readerLearningAcceptanceGzipBytes: readerLearningAcceptanceBudgetBytes, publicationPdfBudgetBytes, phonePasswordSettingsGzipBytes: phonePasswordSettingsBudgetBytes, adminSettingsWorkflowBudgetBytes, retainedFeatureGzipBytes: totalBudgetBytes, walletReadGzipBytes: walletReadBudgetBytes, walletConversionBudgetBytes: walletConversionBudgetBytes, walletTipGzipBytes: walletTipBudgetBytes, walletRefundGzipBytes: walletRefundBudgetBytes, walletGzipBytes: walletBudgetBytes, totalFeatureGzipBytes: totalBudgetBytes + walletBudgetBytes },
   actual: { totalFeatureGzipBytes: totalGzipBytes, chunks: resources },
 };
 fs.mkdirSync(path.dirname(evidencePath), { recursive: true });

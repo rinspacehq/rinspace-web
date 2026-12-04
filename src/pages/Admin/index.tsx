@@ -2453,7 +2453,7 @@ export function AdminContentManagement({
                         <p role="status">
                           {permissionDirty
                             ? t("settings.unsaved")
-                            : t("settings.upToDate")}
+                            : notice}
                         </p>
                         <Button
                           type="button"

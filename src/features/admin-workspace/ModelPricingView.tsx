@@ -26,10 +26,7 @@ export function ModelPricingView({
           <p>{t("pricing.description")}</p>
         </div>
       </header>
-      <nav
-        className="admin-pricing-navigation"
-        aria-label={t("pricing.sectionsLabel")}
-      >
+      <nav className="admin-pricing-navigation" aria-label={t("pricing.title")}>
         {sections.map((value) => (
           <Button
             key={value}
