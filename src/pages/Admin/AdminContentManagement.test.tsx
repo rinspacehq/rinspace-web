@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -112,10 +112,35 @@ describe('AdminContentManagement localization', () => {
     );
 
     expect(await screen.findByRole('heading', { name: '待删除文章' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: '删除' }));
+    await user.click(screen.getByRole('button', { name: '管理操作' }));
+    await user.click(await screen.findByRole('menuitem', { name: '删除' }));
     await user.click(await screen.findByRole('button', { name: '确认删除' }));
 
     expect(adminApi.adminDeleteContent).toHaveBeenCalledWith({ id: 'blog-7', type: 'blog' });
     expect(screen.queryByRole('heading', { name: '待删除文章' })).toBeNull();
   });
+  it('searches all matching articles and tags through their paginated APIs', async () => {
+    const user = userEvent.setup();
+    adminApi.loadAdminContentPage.mockResolvedValue({ count: 1, items: [blog] });
+    tagApi.loadTagPage.mockResolvedValue({ count: 0, items: [] });
+    const view = render(<MemoryRouter><ToastProvider>
+      <AdminContentManagement isAdmin section="blogs" onSectionChange={vi.fn()} />
+    </ToastProvider></MemoryRouter>);
+    await screen.findByRole('heading', { name: blog.title });
+    await user.type(screen.getByRole('searchbox', { name: '搜索标题或内容' }), '代数');
+    await user.click(screen.getByRole('button', { name: '搜索' }));
+    await waitFor(() => expect(adminApi.loadAdminContentPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: 'blog', page: 1, query: '代数' }),
+    ));
+    view.rerender(<MemoryRouter><ToastProvider>
+      <AdminContentManagement isAdmin section="tags" onSectionChange={vi.fn()} />
+    </ToastProvider></MemoryRouter>);
+    const search = await screen.findByRole('searchbox', { name: '搜索标签名称' });
+    await user.type(search, '分析');
+    await user.click(screen.getByRole('button', { name: '搜索' }));
+    await waitFor(() => expect(tagApi.loadTagPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1, slugName: '分析' }),
+    ));
+  });
+
 });

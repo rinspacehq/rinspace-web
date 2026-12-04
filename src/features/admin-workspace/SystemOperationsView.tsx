@@ -309,6 +309,7 @@ export function SystemOperationsView({ access, section, onSectionChange }: { acc
   const canApply = access.features.controlCommands && Boolean(access.capabilities[operationsCapability.controlApply]);
 
   return <section className="admin-workspace-view admin-system-view" aria-label={t('system.label')}>
+    <header className="admin-refunds-heading"><h1>{t('system.label')}</h1></header>
     <div className="admin-system-toolbar">
       <Tabs value={section} onValueChange={(value) => onSectionChange(value as AdminSystemSection)}>
         <TabsList aria-label={t('system.sectionsLabel')}>
@@ -324,17 +325,17 @@ export function SystemOperationsView({ access, section, onSectionChange }: { acc
         }
       }} disabled={refreshing}>{t('shared.refresh')}</Button>
     </div>
-    {statusError ? <Notice tone="destructive" title={t('system.errors.status')}>{statusError}</Notice> : null}
-    {recordsError ? <Notice tone="destructive" title={t('system.errors.records')}>{recordsError}</Notice> : null}
-    {eventsError ? <Notice tone="destructive" title={t('system.errors.events')}>{eventsError}</Notice> : null}
-    {findingsError ? <Notice tone="destructive" title={t('system.errors.findings')}>{findingsError}</Notice> : null}
+    {section !== 'records' && statusError ? <Notice tone="destructive" title={t('system.errors.status')}>{statusError}</Notice> : null}
+    {section === 'records' && recordsError ? <Notice tone="destructive" title={t('system.errors.records')}>{recordsError}</Notice> : null}
+    {section === 'events' && eventsError ? <Notice tone="destructive" title={t('system.errors.events')}>{eventsError}</Notice> : null}
+    {section === 'consistency' && findingsError ? <Notice tone="destructive" title={t('system.errors.findings')}>{findingsError}</Notice> : null}
     {section !== 'records' && statusLoading && !status ? <div className="admin-system-loading"><Skeleton /><Skeleton /><Skeleton /></div> : null}
     {status && section === 'overview' ? <Overview status={status} onSectionChange={onSectionChange} /> : null}
-    {status && section === 'events' ? <Events status={status} items={events} kind={eventKind} nextCursor={eventCursor} loading={eventsLoading} canReplay={canReplay} onReplay={(item) => void openReplay(item)} onKindChange={(kind) => { setEventKind(kind); setEvents([]); setEventCursor(''); }} onMore={() => void loadEvents(eventKind, eventCursor)} /> : null}
+    {status && section === 'events' && !eventsError ? <Events status={status} items={events} kind={eventKind} nextCursor={eventCursor} loading={eventsLoading} canReplay={canReplay} onReplay={(item) => void openReplay(item)} onKindChange={(kind) => { setEventKind(kind); setEvents([]); setEventCursor(''); }} onMore={() => void loadEvents(eventKind, eventCursor)} /> : null}
     {status && section === 'publishing' ? <Publishing status={status} /> : null}
-    {status && section === 'consistency' ? <Consistency status={status} findings={findings} canDryRun={canDryRun} onDryRun={openReconciliation} /> : null}
-    {section === 'records' ? <Records items={records} nextCursor={recordCursor} loading={recordsLoading} onMore={() => void loadRecords(recordCursor)} /> : null}
-    {status ? <time className="admin-system-sampled">{adminDateTimeLabel(locale, status.sampledAt)}</time> : null}
+    {status && section === 'consistency' && !findingsError ? <Consistency status={status} findings={findings} canDryRun={canDryRun} onDryRun={openReconciliation} /> : null}
+    {section === 'records' && !recordsError ? <Records items={records} nextCursor={recordCursor} loading={recordsLoading} onMore={() => void loadRecords(recordCursor)} /> : null}
+    {section !== 'records' && status ? <time className="admin-system-sampled">{adminDateTimeLabel(locale, status.sampledAt)}</time> : null}
     <Dialog open={replayOpen} onOpenChange={(open) => { if (!replayLoading) setReplayOpen(open); }}>
       <DialogContent title={t('system.replay.title')} showCloseButton={!replayLoading}>
         {replayLoading && !replayReview ? <Skeleton /> : null}

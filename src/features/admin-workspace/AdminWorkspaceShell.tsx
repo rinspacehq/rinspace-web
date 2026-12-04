@@ -87,7 +87,10 @@ export function AdminWorkspaceShell({
       navigationName={t("shell.navigationName")}
       storageKey="rinspace-admin-sidebar-open"
     >
-      <AnimateSidebar label={t("shell.navigation")}>
+      <AnimateSidebar
+        className="admin-workspace-sidebar"
+        label={t("shell.navigation")}
+      >
         <AnimateSidebarHeader className="admin-workspace-sidebar-header">
           <Button
             className="admin-workspace-brand"
