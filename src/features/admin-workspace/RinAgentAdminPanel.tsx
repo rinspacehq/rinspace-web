@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
 import { Button, Input, Select, Surface, Switch } from "components/ui";
 
 import { useFeatureTranslation } from "@/i18n/useFeatureTranslation";
@@ -8,41 +8,32 @@ import {
   useSettingsCommandKey,
 } from "./AdminSettingsActions";
 import { ReaderLearningAdminPanel } from "./ReaderLearningAdminPanel";
+import { AgentQuotaField } from "./AgentQuotaField";
+import {
+  agentPolicyIssues,
+  agentPeakMultiplier,
+  agentPeakMultipliers,
+  applyAgentPeakMultiplier,
+  agentQuotaInteger,
+  type AgentPolicyDraft,
+  type AgentPolicyIssue,
+  type AgentPolicyTextField,
+} from "./agentPolicyForm";
 import {
   loadWalletAdminAgentPolicy,
+  loadWalletAdminDeepSeekPrice,
   loadWalletAdminReaderTestMode,
   loadWalletAdminAgentUsage,
   updateWalletAdminAgentPolicy,
   updateWalletAdminReaderTestMode,
   WalletAdminError,
   type WalletAdminAgentPolicy,
+  type WalletAdminDeepSeekPrice,
   type WalletAdminAgentPolicyUpdate,
   type WalletAdminReaderTestMode,
   type WalletAdminAgentUsage,
   type WalletAdminAgentUsageFilter,
 } from "@/services/domains/walletAdmin";
-
-type AgentPolicyDraft = Readonly<{
-  enabled: boolean;
-  model: "deepseek-flash";
-  providerPriceVersion: string;
-  providerInputCnyMicrosPerMillion: string;
-  providerCachedInputCnyMicrosPerMillion: string;
-  providerOutputCnyMicrosPerMillion: string;
-  inputSgPerMillion: string;
-  cachedInputSgPerMillion: string;
-  outputSgPerMillion: string;
-  maxIterations: string;
-  maxOutputTokens: string;
-  taskBudgetSg: string;
-  dailyCallsLimit: string;
-  dailyTokensLimit: string;
-  dailySgLimit: string;
-}>;
-type AgentPolicyTextField = Exclude<
-  keyof AgentPolicyDraft,
-  "enabled" | "model"
->;
 
 const emptyDraft: AgentPolicyDraft = {
   enabled: false,
@@ -187,23 +178,37 @@ function PolicyInput({
   onChange,
   inputMode = "numeric",
   disabled = false,
+  field,
+  error,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   inputMode?: "numeric" | "decimal";
   disabled?: boolean;
+  field?: AgentPolicyTextField;
+  error?: string;
 }) {
+  const id = useId();
   return (
-    <label>
-      {label}
-      <Input
-        inputMode={inputMode}
-        disabled={disabled}
-        value={value}
-        onChange={(event) => onChange(event.currentTarget.value)}
-      />
-    </label>
+    <div className="admin-agent-field" data-policy-field={field}>
+      <label>
+        {label}
+        <Input
+          inputMode={inputMode}
+          disabled={disabled}
+          value={value}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? id : undefined}
+          onChange={(event) => onChange(event.currentTarget.value)}
+        />
+      </label>
+      {error ? (
+        <p id={id} className="admin-refunds-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -223,6 +228,20 @@ export function RinAgentAdminPanel({
   const [policyBusy, setPolicyBusy] = useState(false);
   const [policyError, setPolicyError] = useState("");
   const [policySuccess, setPolicySuccess] = useState("");
+  const [quotaReset, setQuotaReset] = useState(0);
+  const [validationAttempted, setValidationAttempted] = useState(false);
+  const [peakPrice, setPeakPrice] = useState<WalletAdminDeepSeekPrice | null>(
+    null,
+  );
+  const [peakBusy, setPeakBusy] = useState(false);
+  const [peakError, setPeakError] = useState("");
+  const multiplier = agentPeakMultiplier(
+    draft,
+    peakPrice?.latestPrices ?? null,
+  );
+  const savedMultiplier = policy
+    ? agentPeakMultiplier(policyDraft(policy), peakPrice?.latestPrices ?? null)
+    : null;
   const [readerTestMode, setReaderTestMode] =
     useState<WalletAdminReaderTestMode | null>(null);
   const [readerTestDraft, setReaderTestDraft] = useState(false);
@@ -258,6 +277,22 @@ export function RinAgentAdminPanel({
       readerTestConcurrent !== String(readerTestMode.concurrentLimit) ||
       readerTestMaxOutput !== String(readerTestMode.maxOutputTokens)),
   );
+  const issues = agentPolicyIssues(draft);
+  const issueMessage = (issue: AgentPolicyIssue): string => {
+    if (issue.kind === "range")
+      return t("agent.rangeError", { max: issue.max.toLocaleString() });
+    if (issue.kind === "amount") return t("agent.amountError");
+    if (issue.kind === "positiveAmount") return t("agent.positiveAmountError");
+    if (issue.kind === "cachedAmount") return t("agent.cachedAmountError");
+    if (issue.kind === "dailyBudget") return t("agent.dailyBudgetError");
+    return t("agent.dailyTokensError");
+  };
+  const fieldError = (field: AgentPolicyTextField): string | undefined => {
+    const issue = issues[field];
+    return issue && (dirty || validationAttempted)
+      ? issueMessage(issue)
+      : undefined;
+  };
   useAdminSettingsGuard(
     section === "agent" ? dirty : section === "reader" && readerDirty,
   );
@@ -271,6 +306,8 @@ export function RinAgentAdminPanel({
       setDraft(policyDraft(value));
       setReason("");
       setPolicySuccess("");
+      setValidationAttempted(false);
+      setQuotaReset((current) => current + 1);
     } catch {
       setPolicyError(t("agent.loadFailed"));
     } finally {
@@ -297,6 +334,26 @@ export function RinAgentAdminPanel({
   useEffect(() => {
     if (section === "agent") void loadPolicy();
   }, [loadPolicy, section]);
+
+  const loadPeakPrice = useCallback(async () => {
+    setPeakBusy(true);
+    setPeakError("");
+    try {
+      const value = await loadWalletAdminDeepSeekPrice();
+      if (value.stale || value.status === "error" || !value.latestPrices)
+        throw new TypeError("Official peak snapshot is not current");
+      applyAgentPeakMultiplier(emptyDraft, value.latestPrices, 10);
+      setPeakPrice(value);
+    } catch {
+      setPeakPrice(null);
+      setPeakError(t("agent.peakUnavailable"));
+    } finally {
+      setPeakBusy(false);
+    }
+  }, [t]);
+  useEffect(() => {
+    if (section === "agent") void loadPeakPrice();
+  }, [loadPeakPrice, section]);
 
   const loadReaderTestMode = useCallback(async () => {
     setReaderTestBusy(true);
@@ -376,21 +433,42 @@ export function RinAgentAdminPanel({
     setDraft((current) => ({ ...current, [field]: value }));
   };
 
-  const save = async (event: FormEvent) => {
+  const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!policy || policyBusy) return;
     setPolicyError("");
     setPolicySuccess("");
+    setValidationAttempted(true);
+    const firstIssue = Object.keys(issues)[0];
+    if (firstIssue) {
+      setPolicyError(t("agent.invalidFields"));
+      const form = event.currentTarget;
+      const field = form.querySelector<HTMLElement>(
+        `[data-policy-field="${firstIssue}"]`,
+      );
+      const control =
+        field?.querySelector<HTMLElement>("input") ??
+        field?.querySelector<HTMLElement>("select");
+      for (
+        let ancestor = control?.parentElement;
+        ancestor;
+        ancestor = ancestor.parentElement
+      )
+        if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
+      control?.focus();
+      control?.scrollIntoView?.({ block: "center" });
+      return;
+    }
     let input: WalletAdminAgentPolicyUpdate;
     try {
       const providerInput = agentYuanToMicros(
-        draft.providerInputCnyMicrosPerMillion,
+        draft.providerInputCnyMicrosPerMillion.trim(),
       );
       const providerCached = agentYuanToMicros(
-        draft.providerCachedInputCnyMicrosPerMillion,
+        draft.providerCachedInputCnyMicrosPerMillion.trim(),
       );
       const providerOutput = agentYuanToMicros(
-        draft.providerOutputCnyMicrosPerMillion,
+        draft.providerOutputCnyMicrosPerMillion.trim(),
       );
       const providerChanged =
         providerInput !== policy.providerInputCnyMicrosPerMillion ||
@@ -409,6 +487,12 @@ export function RinAgentAdminPanel({
           agentYuanToMicros(
             reviewedLaunchDraft.providerOutputCnyMicrosPerMillion,
           );
+      const savedDraft = policyDraft(policy);
+      const pricingChanged =
+        providerChanged ||
+        draft.inputSgPerMillion !== savedDraft.inputSgPerMillion ||
+        draft.cachedInputSgPerMillion !== savedDraft.cachedInputSgPerMillion ||
+        draft.outputSgPerMillion !== savedDraft.outputSgPerMillion;
       input = {
         expectedVersion: policy.version,
         enabled: draft.enabled,
@@ -421,20 +505,26 @@ export function RinAgentAdminPanel({
         providerInputCnyMicrosPerMillion: providerInput,
         providerCachedInputCnyMicrosPerMillion: providerCached,
         providerOutputCnyMicrosPerMillion: providerOutput,
-        inputSgPerMillion: agentYuanToMicros(draft.inputSgPerMillion),
+        inputSgPerMillion: agentYuanToMicros(draft.inputSgPerMillion.trim()),
         cachedInputSgPerMillion: agentYuanToMicros(
-          draft.cachedInputSgPerMillion,
+          draft.cachedInputSgPerMillion.trim(),
         ),
-        outputSgPerMillion: agentYuanToMicros(draft.outputSgPerMillion),
+        outputSgPerMillion: agentYuanToMicros(draft.outputSgPerMillion.trim()),
         sgRateScale: walletCnyMicrosPerSg,
-        maxIterations: integer(draft.maxIterations),
-        maxOutputTokens: integer(draft.maxOutputTokens),
-        taskBudgetSg: draft.taskBudgetSg,
-        dailyCallsLimit: integer(draft.dailyCallsLimit),
-        dailyTokensLimit: draft.dailyTokensLimit,
-        dailySgLimit: draft.dailySgLimit,
+        maxIterations: integer(agentQuotaInteger(draft.maxIterations)),
+        maxOutputTokens: integer(agentQuotaInteger(draft.maxOutputTokens)),
+        taskBudgetSg: agentQuotaInteger(draft.taskBudgetSg),
+        dailyCallsLimit: integer(agentQuotaInteger(draft.dailyCallsLimit)),
+        dailyTokensLimit: agentQuotaInteger(draft.dailyTokensLimit),
+        dailySgLimit: agentQuotaInteger(draft.dailySgLimit),
         sgCnyMicrosPerUnit: walletCnyMicrosPerSg,
-        reason: reason.trim() || t("settings.agentReason"),
+        reason:
+          reason.trim() ||
+          (pricingChanged && multiplier !== null
+            ? t("agent.multiplierReason", {
+                value: (multiplier / 10).toFixed(1),
+              })
+            : t("settings.agentReason")),
       };
     } catch {
       setPolicyError(t("agent.invalid"));
@@ -451,6 +541,7 @@ export function RinAgentAdminPanel({
       setDraft(policyDraft(value));
       setReason("");
       setPolicySuccess(t("agent.saved"));
+      setValidationAttempted(false);
     } catch (error) {
       if (error instanceof WalletAdminError && error.code === "INVALID_REQUEST")
         setPolicyError(t("agent.invalid"));
@@ -615,54 +706,156 @@ export function RinAgentAdminPanel({
                       />
                     </label>
                     <fieldset className="admin-settings-group">
+                      <legend>{t("agent.pricing")}</legend>
+                      <label>
+                        {t("agent.peakMultiplier")}
+                        <Select
+                          value={multiplier ?? "custom"}
+                          disabled={peakBusy || !peakPrice}
+                          onChange={(event) => {
+                            if (!peakPrice?.latestPrices) return;
+                            try {
+                              const next = applyAgentPeakMultiplier(
+                                draft,
+                                peakPrice.latestPrices,
+                                Number(event.currentTarget.value),
+                              );
+                              setDraft(next);
+                              setPolicyError("");
+                              setPolicySuccess("");
+                            } catch {
+                              setPeakError(t("agent.peakUnavailable"));
+                            }
+                          }}
+                        >
+                          {agentPeakMultipliers.map((value) => (
+                            <option key={value} value={value}>
+                              {(value / 10).toFixed(1)}×
+                            </option>
+                          ))}
+                          <option value="custom" disabled>
+                            {t("agent.custom")}
+                          </option>
+                        </Select>
+                      </label>
+                      <div className="admin-agent-price-source">
+                        {savedMultiplier !== null ? (
+                          <p>
+                            {t("agent.activeMultiplier", {
+                              value: (savedMultiplier / 10).toFixed(1),
+                            })}
+                          </p>
+                        ) : null}
+                        <a
+                          href="https://api-docs.deepseek.com/zh-cn/quick_start/pricing/"
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {t("agent.peakSource")}
+                        </a>
+                        {peakError ? <p role="status">{peakError}</p> : null}
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          disabled={peakBusy}
+                          onClick={() => {
+                            void loadPeakPrice();
+                          }}
+                        >
+                          {t("shared.refresh")}
+                        </Button>
+                      </div>
+                      <p className="admin-agent-output-hint">{t("agent.pricePreview")}</p>
+                      <dl
+                        className="admin-agent-price-preview"
+                        aria-label={t("agent.pricePreview")}
+                      >
+                        <div>
+                          <dt>{t("agent.previewInput")}</dt>
+                          <dd>¥{draft.inputSgPerMillion}</dd>
+                        </div>
+                        <div>
+                          <dt>{t("agent.previewCached")}</dt>
+                          <dd>¥{draft.cachedInputSgPerMillion}</dd>
+                        </div>
+                        <div>
+                          <dt>{t("agent.previewOutput")}</dt>
+                          <dd>¥{draft.outputSgPerMillion}</dd>
+                        </div>
+                      </dl>
+                    </fieldset>
+                    <fieldset className="admin-settings-group">
                       <legend>{t("settings.usageLimits")}</legend>
-                      <PolicyInput
+                      <AgentQuotaField
+                        field="maxIterations"
+                        resetKey={`${policy.version}:${quotaReset}`}
+                        error={fieldError("maxIterations")}
                         label={t("agent.maxIterations")}
                         value={draft.maxIterations}
                         onChange={(value) =>
                           setDraftValue("maxIterations", value)
                         }
                       />
-                      <PolicyInput
+                      <AgentQuotaField
+                        field="maxOutputTokens"
+                        resetKey={`${policy.version}:${quotaReset}`}
+                        error={fieldError("maxOutputTokens")}
                         label={t("agent.maxOutputTokens")}
                         value={draft.maxOutputTokens}
                         onChange={(value) =>
                           setDraftValue("maxOutputTokens", value)
                         }
                       />
-                      <PolicyInput
+                      <AgentQuotaField
+                        field="taskBudgetSg"
+                        resetKey={`${policy.version}:${quotaReset}`}
+                        error={fieldError("taskBudgetSg")}
                         label={t("agent.taskBudget")}
                         value={draft.taskBudgetSg}
                         onChange={(value) =>
                           setDraftValue("taskBudgetSg", value)
                         }
                       />
-                      <PolicyInput
+                      <AgentQuotaField
+                        field="dailyCallsLimit"
+                        resetKey={`${policy.version}:${quotaReset}`}
+                        error={fieldError("dailyCallsLimit")}
                         label={t("agent.dailyCalls")}
                         value={draft.dailyCallsLimit}
                         onChange={(value) =>
                           setDraftValue("dailyCallsLimit", value)
                         }
                       />
-                      <PolicyInput
+                      <AgentQuotaField
+                        field="dailyTokensLimit"
+                        resetKey={`${policy.version}:${quotaReset}`}
+                        error={fieldError("dailyTokensLimit")}
                         label={t("agent.dailyTokens")}
                         value={draft.dailyTokensLimit}
                         onChange={(value) =>
                           setDraftValue("dailyTokensLimit", value)
                         }
                       />
-                      <PolicyInput
+                      <AgentQuotaField
+                        field="dailySgLimit"
+                        resetKey={`${policy.version}:${quotaReset}`}
+                        error={fieldError("dailySgLimit")}
                         label={t("agent.dailySg")}
                         value={draft.dailySgLimit}
                         onChange={(value) =>
                           setDraftValue("dailySgLimit", value)
                         }
                       />
+                      <p className="admin-agent-output-hint">
+                        {t("agent.outputReservationHint")}
+                      </p>
                     </fieldset>
                     <details className="admin-agent-advanced">
                       <summary>{t("settings.pricesAndCosts")}</summary>
                       <div className="admin-agent-advanced-grid">
                         <PolicyInput
+                          field="inputSgPerMillion"
+                          error={fieldError("inputSgPerMillion")}
                           label={t("agent.retailInputRate")}
                           value={draft.inputSgPerMillion}
                           inputMode="decimal"
@@ -671,6 +864,8 @@ export function RinAgentAdminPanel({
                           }
                         />
                         <PolicyInput
+                          field="cachedInputSgPerMillion"
+                          error={fieldError("cachedInputSgPerMillion")}
                           label={t("agent.retailCachedRate")}
                           value={draft.cachedInputSgPerMillion}
                           inputMode="decimal"
@@ -679,6 +874,8 @@ export function RinAgentAdminPanel({
                           }
                         />
                         <PolicyInput
+                          field="outputSgPerMillion"
+                          error={fieldError("outputSgPerMillion")}
                           label={t("agent.retailOutputRate")}
                           value={draft.outputSgPerMillion}
                           inputMode="decimal"
@@ -686,36 +883,6 @@ export function RinAgentAdminPanel({
                             setDraftValue("outputSgPerMillion", value)
                           }
                         />
-                        <Button
-                          type="button"
-                          onClick={() => {
-                            setPolicySuccess("");
-                            setPolicyError("");
-                            setDraft((current) => ({
-                              ...current,
-                              providerPriceVersion:
-                                reviewedLaunchDraft.providerPriceVersion,
-                              providerInputCnyMicrosPerMillion:
-                                reviewedLaunchDraft.providerInputCnyMicrosPerMillion,
-                              providerCachedInputCnyMicrosPerMillion:
-                                reviewedLaunchDraft.providerCachedInputCnyMicrosPerMillion,
-                              providerOutputCnyMicrosPerMillion:
-                                reviewedLaunchDraft.providerOutputCnyMicrosPerMillion,
-                              inputSgPerMillion:
-                                reviewedLaunchDraft.inputSgPerMillion,
-                              cachedInputSgPerMillion:
-                                reviewedLaunchDraft.cachedInputSgPerMillion,
-                              outputSgPerMillion:
-                                reviewedLaunchDraft.outputSgPerMillion,
-                            }));
-                            setReason(
-                              (current) =>
-                                current || t("agent.defaultPeakPricingReason"),
-                            );
-                          }}
-                        >
-                          {t("agent.applyPeakPricing")}
-                        </Button>
                         <details className="admin-agent-advanced">
                           <summary>{t("agent.advanced")}</summary>
                           <div className="admin-agent-advanced-grid">
@@ -728,6 +895,10 @@ export function RinAgentAdminPanel({
                               />
                             </label>
                             <PolicyInput
+                              field="providerInputCnyMicrosPerMillion"
+                              error={fieldError(
+                                "providerInputCnyMicrosPerMillion",
+                              )}
                               label={t("agent.providerInputRate")}
                               value={draft.providerInputCnyMicrosPerMillion}
                               inputMode="decimal"
@@ -739,6 +910,10 @@ export function RinAgentAdminPanel({
                               }
                             />
                             <PolicyInput
+                              field="providerCachedInputCnyMicrosPerMillion"
+                              error={fieldError(
+                                "providerCachedInputCnyMicrosPerMillion",
+                              )}
                               label={t("agent.providerCachedRate")}
                               value={
                                 draft.providerCachedInputCnyMicrosPerMillion
@@ -752,6 +927,10 @@ export function RinAgentAdminPanel({
                               }
                             />
                             <PolicyInput
+                              field="providerOutputCnyMicrosPerMillion"
+                              error={fieldError(
+                                "providerOutputCnyMicrosPerMillion",
+                              )}
                               label={t("agent.providerOutputRate")}
                               value={draft.providerOutputCnyMicrosPerMillion}
                               inputMode="decimal"
@@ -786,6 +965,8 @@ export function RinAgentAdminPanel({
                         setReason("");
                         setPolicyError("");
                         setPolicySuccess("");
+                        setValidationAttempted(false);
+                        setQuotaReset((current) => current + 1);
                       }}
                     />
                   </fieldset>
