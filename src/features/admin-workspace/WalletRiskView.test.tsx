@@ -454,7 +454,8 @@ it("renders exact Agent audit gaps and submits a complete emergency policy updat
 
 it("saves an ordinary Agent update with an automatic audit summary", async () => {
   renderPricing();
-  fireEvent.change(await screen.findByLabelText("单任务最大迭代"), { target: { value: "25" } });
+  fireEvent.change(await screen.findByLabelText("单任务最大迭代"), { target: { value: "custom" } });
+  fireEvent.change(screen.getByLabelText("单任务最大迭代（自定义）"), { target: { value: "25" } });
   fireEvent.click(screen.getByRole("button", { name: "保存" }));
   await waitFor(() => expect(updateWalletAdminAgentPolicy).toHaveBeenCalledWith(
     "risk-reviewer", expect.any(String), expect.objectContaining({ maxIterations: 25, reason: "调整琳 Agent 设置" }),
@@ -497,12 +498,9 @@ it("applies exact DeepSeek peak pricing without changing Agent budgets", async (
         (title) => title.closest("#wallet-risk-agent-policy") as HTMLElement,
       ),
   );
-  fireEvent.click(agentPanel.getByText("价格与成本"));
-  fireEvent.click(
-    agentPanel.getByRole("button", {
-      name: "应用 DeepSeek 高峰价 × 1.5",
-    }),
-  );
+  const multiplier = await agentPanel.findByLabelText("官方高峰价倍率");
+  await waitFor(() => expect((multiplier as HTMLSelectElement).disabled).toBe(false));
+  fireEvent.change(multiplier, { target: { value: "15" } });
   fireEvent.click(agentPanel.getByRole("button", { name: "保存" }));
   await waitFor(() =>
     expect(updateWalletAdminAgentPolicy).toHaveBeenCalledWith(
@@ -519,7 +517,7 @@ it("applies exact DeepSeek peak pricing without changing Agent budgets", async (
         sgRateScale: "100000",
         taskBudgetSg: "100",
         dailySgLimit: "1000",
-        reason: "按 DeepSeek 高峰价格的 1.5 倍调整琳 Agent 定价",
+        reason: "按官方高峰价 × 1.5 调整定价",
       }),
     ),
   );
