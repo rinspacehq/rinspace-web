@@ -375,11 +375,11 @@ test('does not expose author editor actions to another user', async () => {
   expect(view.queryByRole('button', { name: 'Open repository' })).toBeNull();
 });
 
-test.each(['markdown', 'original'] as const)('keeps %s/PDF workspace actions unchanged', async (kind) => {
+test.each(['markdown', 'original'] as const)('offers a workbench for Markdown while retaining %s repository access', async (kind) => {
   await ensureLocaleNamespaces('en', ['creation']);
   await act(async () => { await i18n.changeLanguage('en'); });
   vi.mocked(loadContentDetail).mockResolvedValue({ ...authoredBook, body: '', book: { ...authoredBook.book!, kind, ...(kind === 'original' ? { pdfUrl: '/original.pdf' } : {}) } });
   const view = renderWorkspace();
   await view.findByRole('button', { name: 'Open repository' });
-  expect(view.queryByRole('button', { name: 'Open in editor' })).toBeNull();
+  expect(Boolean(view.queryByRole('button', { name: 'Open in editor' }))).toBe(kind === 'markdown');
 });

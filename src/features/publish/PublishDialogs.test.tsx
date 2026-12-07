@@ -9,6 +9,7 @@ import { ensureLocaleNamespaces, i18n } from '@/i18n';
 import { createContent, deleteContent, updateContent } from '@/services/domains/article';
 import type { PostDetail } from '@/services/feed';
 import { openGiteaPath } from '@/utils/giteaPaths';
+import { openOnlineEditorProject } from '@/utils/onlineEditor';
 import { articleEditorPreferenceKey } from './articleEditorPreference';
 
 import BookProfileDialog from './BookProfileDialog';
@@ -359,6 +360,10 @@ test.each(['latex-book', 'markdown-book'] as const)('closes the persistent %s di
   fireEvent.change(await view.findByLabelText('标题'), { target: { value: 'Derived categories' } });
   fireEvent.click(view.getByRole('button', { name: '创建并编辑' }));
 
-  await waitFor(() => expect(view.getByTestId('location').textContent).toBe('/books/book-17/workspace'));
+  if (mode === 'markdown-book') {
+    await waitFor(() => expect(openOnlineEditorProject).toHaveBeenCalledWith('b', 'book-17'));
+  } else {
+    await waitFor(() => expect(view.getByTestId('location').textContent).toBe('/books/book-17/workspace'));
+  }
   await waitFor(() => expect(view.queryByRole('dialog')).toBeNull());
 });
