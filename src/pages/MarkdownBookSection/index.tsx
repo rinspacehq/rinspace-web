@@ -1,4 +1,5 @@
 import { Icon, AnimateButton, useNoticeToasts } from 'components/ui';
+import TexlyreMarkdownEntry from '@/features/publish/TexlyreMarkdownEntry';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Spinner } from '@/components/ui/compat';
 import { Helmet } from 'react-helmet-async';
@@ -39,7 +40,7 @@ function sameUserId(left: string | undefined | null, right: string | undefined |
   return Boolean(normalizedLeft && normalizedRight && normalizedLeft === normalizedRight);
 }
 
-export default function MarkdownBookSectionPage() {
+function LegacyMarkdownBookSectionPage() {
   const { t } = useFeatureTranslation('creation');
   const { postId = '', sectionId = '' } = useParams();
   const [post, setPost] = useState<PostDetail | null>(null);
@@ -327,4 +328,9 @@ export default function MarkdownBookSectionPage() {
       </main>
     </>
   );
+}
+
+export default function MarkdownBookSectionPage() {
+  const { postId = '', sectionId = '' } = useParams();
+  return <TexlyreMarkdownEntry kind='book' contentRef={postId} filePath={sectionId} fallback={<LegacyMarkdownBookSectionPage />} />;
 }

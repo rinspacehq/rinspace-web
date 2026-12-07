@@ -1,4 +1,5 @@
 import { useToast } from 'components/ui';
+import TexlyreMarkdownEntry from '@/features/publish/TexlyreMarkdownEntry';
 import type { Crepe } from '@milkdown/crepe';
 import {
   MarkdownWriterPage,
@@ -198,7 +199,7 @@ export function AnnouncementMarkdownPage() {
   );
 }
 
-export default function BlogMarkdownPage({
+export function LegacyBlogMarkdownPage({
   announcement = false,
   announcementRef = '',
 }: { announcement?: boolean; announcementRef?: string } = {}) {
@@ -1000,4 +1001,9 @@ export default function BlogMarkdownPage({
       />
     </>
   );
+}
+
+export default function BlogMarkdownPage(props: { announcement?: boolean; announcementRef?: string } = {}) {
+  if (props.announcement) return <LegacyBlogMarkdownPage {...props} />;
+  return <TexlyreMarkdownEntry fallback={<LegacyBlogMarkdownPage {...props} />} />;
 }
