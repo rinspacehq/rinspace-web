@@ -420,6 +420,10 @@ export default function PublishCreateDialog({
       }
       setCreating(false);
       onClose();
+      if (mode === 'markdown-book') {
+        openOnlineEditorProject('b', saved.id);
+        return;
+      }
       navigate(
         isPdf
           ? contentPath("book", saved.id, saved.title)

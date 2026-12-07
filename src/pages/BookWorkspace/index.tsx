@@ -740,6 +740,10 @@ export default function BookWorkspacePage() {
                 className="book-workspace-actions"
                 aria-label={t('bookWorkspace.actions.label')}
               >
+                <AnimateButton unstyled type="button" onClick={() => openOnlineEditorProject('b', post.id)}>
+                  <Icon name="code-square" />
+                  {t('bookWorkspace.actions.openInEditor')}
+                </AnimateButton>
                 <Link to={overviewPath}>
                   <Icon name="layout-text-sidebar-reverse" />
                   {t('bookWorkspace.actions.ratingPage')}

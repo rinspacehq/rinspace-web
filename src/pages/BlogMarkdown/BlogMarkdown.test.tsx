@@ -15,7 +15,7 @@ import {
 import { getCurrentUser } from "@/services/profile";
 import type { PostDetail } from "@/services/feed";
 
-import BlogMarkdownPage from "./index";
+import { LegacyBlogMarkdownPage as BlogMarkdownPage } from "./index";
 
 const crepeState = vi.hoisted(() => ({
   constructs: 0,
