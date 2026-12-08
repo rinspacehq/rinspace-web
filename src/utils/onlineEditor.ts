@@ -7,14 +7,15 @@ export function onlineEditorCreatePath(kind: 'article' | 'book', format: 'markdo
   return `${origin}/editor/?${query}`;
 }
 
-export function onlineEditorProjectPath(owner: 'a' | 'b' | 'tags', repository: string | number) {
+export function onlineEditorProjectPath(owner: 'a' | 'b' | 'tags', repository: string | number, recoverNewDraft = false) {
   const query = new URLSearchParams({ mode: 'managed', owner, repository: String(repository) });
+  if (recoverNewDraft) query.set('legacyDraftRef', 'new');
   const origin = publicEnv.localRealClient ? 'https://rinspace.com' : '';
   return `${origin}/editor/?${query}`;
 }
 
-export function openOnlineEditorProject(owner: 'a' | 'b' | 'tags', repository: string | number) {
-  navigateToOnlineEditorPath(onlineEditorProjectPath(owner, repository));
+export function openOnlineEditorProject(owner: 'a' | 'b' | 'tags', repository: string | number, recoverNewDraft = false) {
+  navigateToOnlineEditorPath(onlineEditorProjectPath(owner, repository, recoverNewDraft));
 }
 
 export function navigateToOnlineEditorPath(path: string) {

@@ -81,7 +81,8 @@
         "latexBook": "Create LaTeX book",
         "typstBook": "Create Typst book",
         "markdownBook": "Create Markdown book",
-        "pdfBook": "Upload PDF book"
+        "pdfBook": "Upload PDF book",
+        "markdownBlog": "Create Markdown article"
       },
       "close": "Close creation dialog",
       "editor": "Editor",
@@ -104,7 +105,8 @@
         "latexBook": "Creating LaTeX book…",
         "typstBook": "Creating Typst book…",
         "markdownBook": "Creating Markdown book…",
-        "pdfBook": "Uploading PDF book…"
+        "pdfBook": "Uploading PDF book…",
+        "markdownBlog": "Creating Markdown article…"
       },
       "openingRepository": "Opening Git repository…",
       "activationPending": "The content was committed to Gitea and is waiting for exact-commit validation and activation. It stays unavailable or on the previous version until then.",
@@ -112,6 +114,21 @@
         "pending": "Content submitted for review.",
         "published": "Content published.",
         "rejected": "Content did not pass review."
+      },
+      "managed": {
+        "resume": "An unfinished creation is available to continue.",
+        "preparing": "Preparing your project…",
+        "publishing": "Submitting publication…",
+        "continueAction": "Continue creation",
+        "openDraft": "Open draft",
+        "errors": {
+          "unavailable": "This project type is currently unavailable. Please try again later.",
+          "accountChanged": "Your account has changed. Reopen the creation dialog.",
+          "storage": "Creation progress could not be saved. Check browser storage and try again.",
+          "projectNotReady": "Your project is not ready yet. Continue this creation later.",
+          "invalidProject": "The project could not be verified. Keep your progress and try again later.",
+          "publishFailed": "Your project was created, but publication is unfinished. Retry or open the draft to keep writing."
+        }
       }
     },
     "pdf": {
@@ -379,7 +396,7 @@
       "submitBook": "Submit book"
     },
     "status": {
-      "activationPending": "The content was committed to Gitea and is waiting for exact-commit validation and activation. The new version is not public until activation succeeds."
+      "chapterLinkFailed": "The content was published, but it could not be linked to the chapter automatically."
     },
     "check": {
       "title": "Publish check",
@@ -399,9 +416,6 @@
       "signInToUploadCover": "Sign in to upload a cover.",
       "coverImageOnly": "Only image files can be used as a cover.",
       "coverTooLarge": "The cover image must be 8 MB or smaller."
-    },
-    "status": {
-      "chapterLinkFailed": "The content was published, but it could not be linked to the chapter automatically."
     }
   },
   "writer": {
