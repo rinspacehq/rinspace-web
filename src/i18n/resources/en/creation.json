@@ -108,26 +108,18 @@
         "pdfBook": "Uploading PDF book…",
         "markdownBlog": "Creating Markdown article…"
       },
-      "openingRepository": "Opening Git repository…",
-      "activationPending": "The content was committed to Gitea and is waiting for exact-commit validation and activation. It stays unavailable or on the previous version until then.",
       "moderation": {
         "pending": "Content submitted for review.",
         "published": "Content published.",
         "rejected": "Content did not pass review."
       },
       "managed": {
-        "resume": "An unfinished creation is available to continue.",
-        "preparing": "Preparing your project…",
-        "publishing": "Submitting publication…",
-        "continueAction": "Continue creation",
+        "continueAction": "Continue",
         "openDraft": "Open draft",
         "errors": {
-          "unavailable": "This project type is currently unavailable. Please try again later.",
-          "accountChanged": "Your account has changed. Reopen the creation dialog.",
-          "storage": "Creation progress could not be saved. Check browser storage and try again.",
-          "projectNotReady": "Your project is not ready yet. Continue this creation later.",
-          "invalidProject": "The project could not be verified. Keep your progress and try again later.",
-          "publishFailed": "Your project was created, but publication is unfinished. Retry or open the draft to keep writing."
+          "accountChanged": "Account changed; reopen.",
+          "storage": "Cannot save progress.",
+          "publishFailed": "Created; not published."
         }
       }
     },
@@ -647,18 +639,18 @@
       "sourceLoaded": "Markdown source loaded.",
       "coverUploading": "Uploading cover…",
       "coverUploaded": "Cover uploaded. It will take effect after saving.",
-      "renderCancelRequested": "Requested cancellation of the Markdown publication render.",
-      "renderReused": "Continuing the existing Markdown publication render…",
-      "renderQueued": "Markdown entered the publication render queue…",
-      "renderComplete": "Markdown rendering is complete. Saving the article…",
-      "compatibilitySave": "This publication is using the compatibility reader path. Saving the article…",
+      "renderCancelRequested": "Cancelling publication…",
+      "renderReused": "Continuing publication…",
+      "renderQueued": "Waiting to publish…",
+      "renderComplete": "Rendered. Saving…",
+      "compatibilitySave": "Saving…",
       "draftSaved": "Draft saved. You can continue editing it in Creator Center.",
-      "revisionDraftSaved": "Your changes are saved to your account draft. Reopen this editor to continue. The public version is unchanged.",
-      "publishFailedDraftKept": "Publishing failed. Your source is saved to your account draft. Reopen this editor to continue. {{reason}}",
-      "draftContentSaveFailedDraftKept": "Creator Center saving failed, but your source is saved to your account draft. Reopen this editor to continue. {{reason}}",
+      "revisionDraftSaved": "Changes saved to your account draft. The public version is unchanged.",
+      "publishFailedDraftKept": "Publishing failed. Your source is saved to your account draft. {{reason}}",
+      "draftContentSaveFailedDraftKept": "Saving failed. Your source is saved to your account draft. {{reason}}",
       "accountDraftFailedLocalKept": "Account draft saving failed, but a local copy remains. Keep this page open and retry.",
       "accountDraftFailed": "Draft saving failed. Copy your source as a backup and retry later.",
-      "activationPending": "The change was committed to Gitea and is waiting for exact-commit validation and activation. The site still shows the previous version.",
+      "activationPending": "Changes committed. Awaiting publication.",
       "published": "Published: {{title}}",
       "privatePublished": "Saved as a private publication: {{title}}"
     },
