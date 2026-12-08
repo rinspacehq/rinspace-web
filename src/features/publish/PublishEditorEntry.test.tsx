@@ -333,7 +333,7 @@ test("a failed publication keeps the same project and offers opening its draft",
     .mockRejectedValueOnce(new ServiceError("Unavailable", 503, null));
   const view = render(dialog("markdown-blog"));
   create(view);
-  await waitFor(() => expect(view.getByRole("alert").textContent).toContain("publication is unfinished"));
+  await waitFor(() => expect(view.getByRole("alert").textContent).toContain("publication unconfirmed"));
   expect(openOnlineEditorProject).not.toHaveBeenCalled();
   expect((view.getByLabelText("Title") as HTMLInputElement).disabled).toBe(true);
   fireEvent.click(view.getByRole("button", { name: "Open draft" }));

@@ -167,6 +167,15 @@ const MODE_TRANSLATION_KEYS: Record<
   "pdf-book": "pdfBook",
 };
 
+const MANAGED_CREATION_ISSUE_KEYS = {
+  unavailable: "tagCreation.status.progressUnavailable",
+  projectNotReady: "tagCreation.status.progressUnavailable",
+  invalidProject: "tagCreation.status.progressUnavailable",
+  accountChanged: "publishDialog.create.managed.errors.accountChanged",
+  storage: "publishDialog.create.managed.errors.storage",
+  publishFailed: "publishDialog.create.managed.errors.publishFailed",
+} as const;
+
 function latexArticleInitialBody() {
   return [
     "[[RIN_WRITER]]",
@@ -267,9 +276,6 @@ export default function PublishCreateDialog({
           setVisibility(intent.visibility);
           setPublicationState(intent.publicationStatus);
           setEditorPreference(intent.editorPreference);
-          setNotice(
-            currentTranslation.current("publishDialog.create.managed.resume"),
-          );
         }
       } catch {
         setCheckpointError(true);
@@ -325,7 +331,7 @@ export default function PublishCreateDialog({
     } catch (openError) {
       setError(
         openError instanceof MarkdownCreationError
-          ? t(`publishDialog.create.managed.errors.${openError.issue}`)
+          ? t(MANAGED_CREATION_ISSUE_KEYS[openError.issue])
           : messageFromError(openError, "creation.contentCreateFailed"),
       );
     }
@@ -489,7 +495,13 @@ export default function PublishCreateDialog({
           setCheckpoint(pending);
           await runMarkdownCreation(pending, controller.signal, (stage) => {
             if (!controller.signal.aborted)
-              setNotice(t(`publishDialog.create.managed.${stage}`));
+              setNotice(
+                t(
+                  stage === "preparing"
+                    ? "publishDialog.create.creatingAction"
+                    : "publishPage.actions.publishing",
+                ),
+              );
           });
           if (!controller.signal.aborted) openMarkdownProject(pending);
         } catch (createError) {
@@ -499,7 +511,7 @@ export default function PublishCreateDialog({
           );
           setError(
             createError instanceof MarkdownCreationError
-              ? t(`publishDialog.create.managed.errors.${createError.issue}`)
+              ? t(MANAGED_CREATION_ISSUE_KEYS[createError.issue])
               : messageFromError(createError, "creation.contentCreateFailed"),
           );
           setNotice("");

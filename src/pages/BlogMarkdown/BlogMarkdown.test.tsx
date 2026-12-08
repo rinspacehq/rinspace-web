@@ -402,7 +402,7 @@ test("saves source to the account before publishing and retains it when publishi
   act(() => crepeState.markdownUpdated(undefined, crepeState.markdown));
   fireEvent.click(view.getByRole("button", { name: "发布" }));
 
-  await waitFor(() => expect(view.getByText(/发布失败，原文已保存到账号草稿/)).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/发布失败，账号草稿已保存/)).toBeTruthy());
   expect(order).toEqual(['draft', 'content']);
   expect(vi.mocked(createContent).mock.calls[0][0].body).toContain('重要原文');
   expect(submitMarkdownRenderJob).not.toHaveBeenCalled();
@@ -434,7 +434,7 @@ test("keeps the account draft when the content API cannot save the draft", async
   fireEvent.change(titleInput, { target: { value: "需要保留的原文" } });
   fireEvent.click(view.getByRole("button", { name: "保存草稿" }));
 
-  await waitFor(() => expect(view.getByText(/创作中心保存失败，但原文已写入账号草稿/)).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/提交失败，账号草稿已保存/)).toBeTruthy());
   expect(vi.mocked(globalThis.fetch).mock.calls.some(([url, init]) =>
     String(url).includes('/api/rin-writer/draft') && init?.method === 'PUT')).toBe(true);
   expect(createContent).toHaveBeenCalled();
@@ -477,7 +477,7 @@ test("saving changes to a published article keeps the public version intact", as
   await waitFor(() => {
     expect(vi.mocked(globalThis.fetch).mock.calls.some(([url, init]) =>
       String(url).includes('/api/rin-writer/draft') && init?.method === 'PUT')).toBe(true);
-    expect(view.getByText(/当前公开版本未改变/)).toBeTruthy();
+    expect(view.getByText(/公开版本未变/)).toBeTruthy();
   }, { timeout: 10_000 });
   expect(updateContent).not.toHaveBeenCalled();
   expect(createContent).not.toHaveBeenCalled();

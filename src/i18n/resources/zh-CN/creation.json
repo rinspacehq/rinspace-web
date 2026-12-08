@@ -108,26 +108,18 @@
         "pdfBook": "正在上传 PDF 书籍…",
         "markdownBlog": "正在创建 Markdown 文章…"
       },
-      "openingRepository": "正在打开 Git 仓库…",
-      "activationPending": "内容已写入 Gitea，正在校验并激活精确 commit。激活完成前主站继续保持上一版本或暂不公开。",
       "moderation": {
         "pending": "内容已提交审核。",
         "published": "内容已发布。",
         "rejected": "内容未通过审核。"
       },
       "managed": {
-        "resume": "有一项创建尚未完成，可以继续。",
-        "preparing": "正在准备项目…",
-        "publishing": "正在提交发布…",
         "continueAction": "继续创建",
         "openDraft": "打开草稿",
         "errors": {
-          "unavailable": "当前无法创建此类项目，请稍后重试。",
-          "accountChanged": "登录账号已改变，请重新打开创建窗口。",
-          "storage": "无法保存创建进度，请检查浏览器存储后重试。",
-          "projectNotReady": "项目尚未就绪，请稍后继续原有创建。",
-          "invalidProject": "无法确认项目，请保留当前进度并稍后重试。",
-          "publishFailed": "项目已创建，发布未完成。可以重试，或打开草稿继续写作。"
+          "accountChanged": "账号已变更，请重开。",
+          "storage": "无法保存创建进度。",
+          "publishFailed": "项目已创建，发布待确认。"
         }
       }
     },
@@ -647,18 +639,18 @@
       "sourceLoaded": "已载入 Markdown 原文。",
       "coverUploading": "正在上传封面…",
       "coverUploaded": "封面已上传，保存后生效。",
-      "renderCancelRequested": "已请求取消 Markdown 发布渲染。",
-      "renderReused": "继续已有的 Markdown 发布渲染…",
-      "renderQueued": "Markdown 已进入发布渲染队列…",
-      "renderComplete": "Markdown 渲染完成，正在保存文章…",
-      "compatibilitySave": "当前发布继续使用兼容阅读路径，正在保存文章…",
+      "renderCancelRequested": "正在取消发布…",
+      "renderReused": "继续发布…",
+      "renderQueued": "等待发布…",
+      "renderComplete": "渲染完成，保存中…",
+      "compatibilitySave": "保存中…",
       "draftSaved": "草稿已保存，可在创作中心继续编辑。",
-      "revisionDraftSaved": "修改已保存到账号草稿，重新打开此编辑器可继续编辑；当前公开版本未改变。",
-      "publishFailedDraftKept": "发布失败，原文已保存到账号草稿，重新打开编辑器可继续编辑。{{reason}}",
-      "draftContentSaveFailedDraftKept": "创作中心保存失败，但原文已写入账号草稿，重新打开编辑器可继续编辑。{{reason}}",
+      "revisionDraftSaved": "修改已保存到账号草稿，公开版本未变。",
+      "publishFailedDraftKept": "发布失败，账号草稿已保存。{{reason}}",
+      "draftContentSaveFailedDraftKept": "提交失败，账号草稿已保存。{{reason}}",
       "accountDraftFailedLocalKept": "账号草稿保存失败，本机仍有副本；请保持此页打开并稍后重试。",
       "accountDraftFailed": "草稿保存失败，请先复制原文备份并稍后重试。",
-      "activationPending": "修改已写入 Gitea，正在校验并激活精确 commit。主站当前仍显示上一版本。",
+      "activationPending": "修改已提交，待发布完成后更新。",
       "published": "已发布：{{title}}",
       "privatePublished": "已保存为私密发布：{{title}}"
     },
