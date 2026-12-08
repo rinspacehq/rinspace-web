@@ -119,7 +119,7 @@
         "errors": {
           "accountChanged": "账号已变更，请重开。",
           "storage": "无法保存创建进度。",
-          "publishFailed": "已创建，发布未完成。"
+          "publishFailed": "项目已创建，发布待确认。"
         }
       }
     },

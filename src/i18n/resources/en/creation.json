@@ -119,7 +119,7 @@
         "errors": {
           "accountChanged": "Account changed; reopen.",
           "storage": "Cannot save progress.",
-          "publishFailed": "Created; not published."
+          "publishFailed": "Project created; publication unconfirmed."
         }
       }
     },
