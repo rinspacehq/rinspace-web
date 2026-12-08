@@ -881,11 +881,9 @@ export default function SiteTopbar({
               <span>Typst</span>
             </MenuItem>
           ) : null}
-          <MenuItem asChild>
-            <Link to="/write/markdown">
-              <Icon name="markdown" />
-              <span>Markdown</span>
-            </Link>
+          <MenuItem onSelect={() => openPublishDialog("markdown-blog")}>
+            <Icon name="markdown" />
+            <span>Markdown</span>
           </MenuItem>
         </MenuSubContent>
       </MenuSub>

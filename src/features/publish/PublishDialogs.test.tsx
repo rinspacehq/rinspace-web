@@ -11,9 +11,17 @@ import type { PostDetail } from '@/services/feed';
 import { openGiteaPath } from '@/utils/giteaPaths';
 import { openOnlineEditorProject } from '@/utils/onlineEditor';
 import { articleEditorPreferenceKey } from './articleEditorPreference';
+import { requestJson } from '@/services/httpClient';
+import { getCurrentAuthUser } from '@/services/phoneAuth';
 
 import BookProfileDialog from './BookProfileDialog';
 import PublishCreateDialog from './PublishCreateDialog';
+
+vi.mock('@/services/httpClient', async () => ({
+  ...await vi.importActual<typeof import('@/services/httpClient')>('@/services/httpClient'),
+  requestJson: vi.fn(),
+}));
+vi.mock('@/services/phoneAuth', () => ({ getCurrentAuthUser: vi.fn() }));
 
 vi.mock('@/components/TagPicker', () => ({
   default: ({ placeholder }: { placeholder?: string }) => (
@@ -80,7 +88,9 @@ const typstArticle = {
 } as unknown as PostDetail;
 
 beforeEach(() => {
-  localStorage.removeItem(articleEditorPreferenceKey);
+  localStorage.clear();
+  vi.mocked(requestJson).mockReset();
+  vi.mocked(getCurrentAuthUser).mockResolvedValue({ id: 'author-1' });
   vi.mocked(createContent).mockReset();
   vi.mocked(deleteContent).mockReset();
   vi.mocked(updateContent).mockReset();
@@ -336,6 +346,13 @@ test.each(['latex-book', 'markdown-book'] as const)('closes the persistent %s di
     publicationPending: true,
   } as unknown as PostDetail);
 
+  if (mode === 'markdown-book') {
+    vi.mocked(requestJson)
+      .mockResolvedValueOnce({ operationId: 'op-17', contentId: 'book-17', kind: 'book', sourceFormat: 'markdown', state: 'ready',
+        openIntent: { mode: 'managed', owner: 'b', repository: 'book-17', ref: 'main' } })
+      .mockResolvedValueOnce({ project: { id: 117, access: 'owner', management: { contentId: 'book-17', sourceFormat: 'markdown', publicationStatus: 'published' } }, remoteHead: 'a'.repeat(40) });
+  }
+
   function PersistentCreationDialog() {
     const [open, setOpen] = useState(true);
     return <PublishCreateDialog open={open} mode={mode} user={{ id: 'author-1' }} onClose={() => setOpen(false)} />;
@@ -361,7 +378,7 @@ test.each(['latex-book', 'markdown-book'] as const)('closes the persistent %s di
   fireEvent.click(view.getByRole('button', { name: '创建并编辑' }));
 
   if (mode === 'markdown-book') {
-    await waitFor(() => expect(openOnlineEditorProject).toHaveBeenCalledWith('b', 'book-17'));
+    await waitFor(() => expect(openOnlineEditorProject).toHaveBeenCalledWith('b', 'book-17', false));
   } else {
     await waitFor(() => expect(view.getByTestId('location').textContent).toBe('/books/book-17/workspace'));
   }

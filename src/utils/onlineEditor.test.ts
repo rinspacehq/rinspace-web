@@ -27,3 +27,9 @@ test('repository text cannot inject another query, origin or fragment', () => {
   expect(url.searchParams.get('repository')).toBe(repository);
   expect(url.hash).toBe('');
 });
+
+test('new Markdown articles can recover a legacy draft without reopening a creation wizard', () => {
+  const url = new URL(onlineEditorProjectPath('a', 622, true), 'https://rinspace.com');
+  expect(Object.fromEntries(url.searchParams)).toEqual({ mode: 'managed', owner: 'a', repository: '622', legacyDraftRef: 'new' });
+  expect(url.searchParams.has('create')).toBe(false);
+});

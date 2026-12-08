@@ -8,11 +8,18 @@ import type { PostDetail } from "@/services/contracts";
 import { openGiteaPath } from "@/utils/giteaPaths";
 import { openOnlineEditorProject } from "@/utils/onlineEditor";
 
+import { requestJson, ServiceError } from "@/services/httpClient";
+import { getCurrentAuthUser } from "@/services/phoneAuth";
 import { articleEditorPreferenceKey } from "./articleEditorPreference";
 import PublishCreateDialog, {
   articleCreationPublishingState,
 } from "./PublishCreateDialog";
 
+vi.mock("@/services/httpClient", async () => ({
+  ...await vi.importActual<typeof import("@/services/httpClient")>("@/services/httpClient"),
+  requestJson: vi.fn(),
+}));
+vi.mock("@/services/phoneAuth", () => ({ getCurrentAuthUser: vi.fn() }));
 vi.mock("./typstFeature", () => ({ typstCreationEnabled: true }));
 vi.mock("@/components/TagPicker", () => ({
   default: () => <input aria-label="tag-picker" />,
@@ -40,7 +47,7 @@ const saved = {
   publicationPending: true,
 } as PostDetail;
 
-function dialog(mode: "blog" | "typst-blog", onClose = vi.fn()) {
+function dialog(mode: "blog" | "typst-blog" | "markdown-blog" | "markdown-book", onClose = vi.fn()) {
   return (
     <MemoryRouter>
       <PublishCreateDialog
@@ -65,7 +72,9 @@ function create(view: ReturnType<typeof render>) {
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  localStorage.removeItem(articleEditorPreferenceKey);
+  localStorage.clear();
+  vi.mocked(requestJson).mockReset();
+  vi.mocked(getCurrentAuthUser).mockResolvedValue({ id: "author-1" });
   vi.mocked(createContent).mockResolvedValue(saved);
   await ensureLocaleNamespaces("en", ["creation"]);
   await act(async () => {
@@ -256,4 +265,77 @@ test("disables changing the destination while creation is in progress", async ()
   await act(async () => {
     complete?.(saved);
   });
+});
+
+function mockManagedCreation(kind: "article" | "book") {
+  vi.mocked(requestJson).mockRejectedValueOnce(new ServiceError("not_found", 404, null))
+    .mockResolvedValueOnce({ enabled: true, kinds: [kind], sourceFormats: ["markdown"] })
+    .mockResolvedValueOnce({ operationId: "op-622", contentId: "622", kind, sourceFormat: "markdown", state: "ready",
+      openIntent: { mode: "managed", owner: kind === "article" ? "a" : "b", repository: "622", ref: "main" } })
+    .mockResolvedValueOnce({ project: { id: 103, access: "owner", management: { contentId: "622", sourceFormat: "markdown", publicationStatus: "draft" } }, remoteHead: "a".repeat(40) })
+    .mockResolvedValueOnce({ publicationPending: true });
+}
+
+test.each(["markdown-blog", "markdown-book"] as const)("%s reuses the main-site popup and opens the created TeXlyre project", async mode => {
+  const kind = mode === "markdown-blog" ? "article" : "book";
+  mockManagedCreation(kind);
+  const close = vi.fn();
+  const view = render(dialog(mode, close));
+  expect(view.getByRole("heading", { name: kind === "article" ? "Create Markdown article" : "Create Markdown book" })).toBeTruthy();
+  expect(view.getByText(kind === "article" ? "16:9" : "2:3")).toBeTruthy();
+  expect(Boolean(view.queryByRole("combobox", { name: "Editor" }))).toBe(kind === "article");
+  create(view);
+  await waitFor(() => expect(openOnlineEditorProject).toHaveBeenCalledWith(kind === "article" ? "a" : "b", "622", kind === "article"));
+  expect(createContent).not.toHaveBeenCalled();
+  expect(close).toHaveBeenCalledOnce();
+  expect(vi.mocked(requestJson).mock.calls.some(([, options]) => options?.method === "PUT")).toBe(true);
+});
+
+test("Markdown article Git preference opens the same newly-created repository", async () => {
+  mockManagedCreation("article");
+  const view = render(dialog("markdown-blog"));
+  fireEvent.change(view.getByRole("combobox", { name: "Editor" }), { target: { value: "git" } });
+  create(view);
+  await waitFor(() => expect(openGiteaPath).toHaveBeenCalledWith("a", "622"));
+  expect(openOnlineEditorProject).not.toHaveBeenCalled();
+});
+
+test("cancelling an untouched Markdown form does not create or recover a project", () => {
+  const close = vi.fn();
+  const view = render(dialog("markdown-book", close));
+  fireEvent.click(view.getByRole("button", { name: "Cancel" }));
+  expect(close).toHaveBeenCalledOnce();
+  expect(requestJson).not.toHaveBeenCalled();
+  expect(createContent).not.toHaveBeenCalled();
+});
+
+test("Markdown article requires a summary, while the book allows an empty one", async () => {
+  const view = render(dialog("markdown-blog"));
+  fireEvent.change(view.getByLabelText("Title"), { target: { value: "Title only" } });
+  fireEvent.click(view.getByRole("button", { name: "Create and edit" }));
+  expect(view.getByRole("alert").textContent).toContain("summary");
+  expect(requestJson).not.toHaveBeenCalled();
+  view.unmount();
+  mockManagedCreation("book");
+  const book = render(dialog("markdown-book"));
+  fireEvent.change(book.getByLabelText("Title"), { target: { value: "Title only" } });
+  fireEvent.click(book.getByRole("button", { name: "Create and edit" }));
+  await waitFor(() => expect(openOnlineEditorProject).toHaveBeenCalledWith("b", "622", false));
+});
+
+test("a failed publication keeps the same project and offers opening its draft", async () => {
+  mockManagedCreation("article");
+  // The final publishing request is rejected, after the actual project is ready.
+  vi.mocked(requestJson).mockReset();
+  vi.mocked(requestJson).mockResolvedValueOnce({ operationId: "op-622", contentId: "622", kind: "article", sourceFormat: "markdown", state: "ready",
+    openIntent: { mode: "managed", owner: "a", repository: "622", ref: "main" } })
+    .mockResolvedValueOnce({ project: { id: 103, access: "owner", management: { contentId: "622", sourceFormat: "markdown", publicationStatus: "draft" } }, remoteHead: "a".repeat(40) })
+    .mockRejectedValueOnce(new ServiceError("Unavailable", 503, null));
+  const view = render(dialog("markdown-blog"));
+  create(view);
+  await waitFor(() => expect(view.getByRole("alert").textContent).toContain("publication is unfinished"));
+  expect(openOnlineEditorProject).not.toHaveBeenCalled();
+  expect((view.getByLabelText("Title") as HTMLInputElement).disabled).toBe(true);
+  fireEvent.click(view.getByRole("button", { name: "Open draft" }));
+  await waitFor(() => expect(openOnlineEditorProject).toHaveBeenCalledWith("a", "622", true));
 });

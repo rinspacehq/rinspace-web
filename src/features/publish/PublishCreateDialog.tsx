@@ -9,7 +9,13 @@ import {
   Icon,
   Select,
 } from "components/ui";
-import { type ChangeEvent, type FormEvent, useEffect, useState } from "react";
+import {
+  type ChangeEvent,
+  type FormEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useNavigate } from "react-router-dom";
 
 import ImageCropDialog from "@/components/ImageCropDialog";
@@ -24,7 +30,7 @@ import {
 import { uploadAnswerFile } from "@/services/domains/publication";
 import { messageFromError } from "@/services/errors";
 import type { BookTOCItem } from "@/services/feed";
-import type { RinspaceUser } from "@/services/phoneAuth";
+import { getCurrentAuthUser, type RinspaceUser } from "@/services/phoneAuth";
 import { uploadCoverFile } from "@/services/profile";
 import { openGiteaPath } from "@/utils/giteaPaths";
 import { openOnlineEditorProject } from "@/utils/onlineEditor";
@@ -33,6 +39,15 @@ import { extractPDFTOC, renderPDFCover } from "@/utils/pdfToc";
 
 import { latexArticleInitialSource } from "./latexArticleTemplate";
 import { typstCreationEnabled } from "./typstFeature";
+import {
+  beginMarkdownCreation,
+  completeMarkdownCreation,
+  MarkdownCreationError,
+  markdownCreatedProject,
+  readMarkdownCreation,
+  runMarkdownCreation,
+  type MarkdownCreationCheckpoint,
+} from "./managedMarkdownCreation";
 import {
   readArticleEditorPreference,
   writeArticleEditorPreference,
@@ -43,6 +58,7 @@ import "./publish-dialog.css";
 export type PublishDialogMode =
   | "blog"
   | "typst-blog"
+  | "markdown-blog"
   | "latex-book"
   | "typst-book"
   | "markdown-book"
@@ -100,6 +116,12 @@ const DIALOG_META: Record<
     outputHeight: 900,
     ratioLabel: "16:9",
   },
+  "markdown-blog": {
+    aspect: 16 / 9,
+    outputWidth: 1600,
+    outputHeight: 900,
+    ratioLabel: "16:9",
+  },
   "latex-book": {
     aspect: 2 / 3,
     outputWidth: 900,
@@ -128,10 +150,17 @@ const DIALOG_META: Record<
 
 const MODE_TRANSLATION_KEYS: Record<
   PublishDialogMode,
-  "blog" | "typstBlog" | "latexBook" | "typstBook" | "markdownBook" | "pdfBook"
+  | "blog"
+  | "typstBlog"
+  | "markdownBlog"
+  | "latexBook"
+  | "typstBook"
+  | "markdownBook"
+  | "pdfBook"
 > = {
   blog: "blog",
   "typst-blog": "typstBlog",
+  "markdown-blog": "markdownBlog",
   "latex-book": "latexBook",
   "typst-book": "typstBook",
   "markdown-book": "markdownBook",
@@ -159,10 +188,14 @@ export default function PublishCreateDialog({
 }: PublishCreateDialogProps) {
   const navigate = useNavigate();
   const { t, i18n } = useFeatureTranslation("creation");
+  const currentTranslation = useRef(t);
+  currentTranslation.current = t;
   const locale = resolveLocale(i18n.resolvedLanguage || i18n.language, []);
   const meta = DIALOG_META[mode];
   const modeTranslationKey = MODE_TRANSLATION_KEYS[mode];
-  const isBook = mode !== "blog" && mode !== "typst-blog";
+  const isBook =
+    mode !== "blog" && mode !== "typst-blog" && mode !== "markdown-blog";
+  const isMarkdown = mode === "markdown-blog" || mode === "markdown-book";
   const isPdf = mode === "pdf-book";
 
   const [title, setTitle] = useState("");
@@ -187,8 +220,16 @@ export default function PublishCreateDialog({
   const [pdfUploading, setPdfUploading] = useState(false);
   const [pdfTocStatus, setPdfTocStatus] = useState("");
   const [pdfCoverStatus, setPdfCoverStatus] = useState("");
+  const [checkpoint, setCheckpoint] =
+    useState<MarkdownCreationCheckpoint | null>(null);
+  const [checkpointError, setCheckpointError] = useState(false);
+  const creationController = useRef<AbortController | null>(null);
+
+  useEffect(() => () => creationController.current?.abort(), []);
 
   useEffect(() => {
+    creationController.current?.abort();
+    creationController.current = null;
     if (!open) return;
     setTitle("");
     setEditorPreference((current) => readArticleEditorPreference(current));
@@ -208,17 +249,86 @@ export default function PublishCreateDialog({
     setPdfUploading(false);
     setPdfTocStatus("");
     setPdfCoverStatus("");
-  }, [open, mode]);
+    setCheckpoint(null);
+    setCheckpointError(false);
+    if (isMarkdown && user?.id) {
+      try {
+        const pending = readMarkdownCreation(
+          user.id,
+          isBook ? "book" : "article",
+        );
+        setCheckpoint(pending);
+        if (pending) {
+          const { intent } = pending;
+          setTitle(intent.title);
+          setExcerpt(intent.excerpt);
+          setTags(intent.tagIds);
+          setCoverUrl(intent.coverRef);
+          setVisibility(intent.visibility);
+          setPublicationState(intent.publicationStatus);
+          setEditorPreference(intent.editorPreference);
+          setNotice(
+            currentTranslation.current("publishDialog.create.managed.resume"),
+          );
+        }
+      } catch {
+        setCheckpointError(true);
+        setError(
+          currentTranslation.current(
+            "publishDialog.create.managed.errors.storage",
+          ),
+        );
+      }
+    }
+  }, [open, mode, user?.id, isMarkdown, isBook]);
 
   const busy = creating || coverUploading || pdfUploading;
+  const fieldsLocked = creating || Boolean(checkpoint) || checkpointError;
+  const closeBlocked =
+    coverUploading || pdfUploading || (creating && !isMarkdown);
 
   const closeDialog = () => {
-    if (busy) return;
+    if (closeBlocked) return;
+    creationController.current?.abort();
     if (pendingCoverCrop) {
       URL.revokeObjectURL(pendingCoverCrop.imageUrl);
       setPendingCoverCrop(null);
     }
     onClose();
+  };
+
+  const openMarkdownProject = (pending: MarkdownCreationCheckpoint) => {
+    const project = markdownCreatedProject(pending);
+    completeMarkdownCreation(pending);
+    onClose();
+    if (
+      pending.intent.kind === "article" &&
+      pending.intent.editorPreference === "git"
+    ) {
+      openGiteaPath(project.owner, project.repository);
+    } else {
+      openOnlineEditorProject(
+        project.owner,
+        project.repository,
+        pending.intent.kind === "article",
+      );
+    }
+  };
+
+  const openCreatedDraft = async () => {
+    if (!checkpoint || creating) return;
+    try {
+      const actor = await getCurrentAuthUser();
+      if (actor?.id !== checkpoint.actorId)
+        throw new MarkdownCreationError("accountChanged");
+      openMarkdownProject(checkpoint);
+    } catch (openError) {
+      setError(
+        openError instanceof MarkdownCreationError
+          ? t(`publishDialog.create.managed.errors.${openError.issue}`)
+          : messageFromError(openError, "creation.contentCreateFailed"),
+      );
+    }
   };
 
   const changeCover = (event: ChangeEvent<HTMLInputElement>) => {
@@ -359,6 +469,47 @@ export default function PublishCreateDialog({
     setError("");
     setNotice(t(`publishDialog.create.creating.${modeTranslationKey}`));
     try {
+      if (isMarkdown) {
+        if (!user.id || creationController.current || checkpointError) return;
+        const controller = new AbortController();
+        creationController.current = controller;
+        try {
+          const pending =
+            checkpoint ||
+            beginMarkdownCreation(user.id, {
+              kind: isBook ? "book" : "article",
+              title: trimmedTitle,
+              excerpt: excerpt.trim(),
+              visibility,
+              publicationStatus: publicationState,
+              coverRef: coverUrl,
+              tagIds: tags.slice(0, 6),
+              editorPreference: isBook ? "online" : editorPreference,
+            });
+          setCheckpoint(pending);
+          await runMarkdownCreation(pending, controller.signal, (stage) => {
+            if (!controller.signal.aborted)
+              setNotice(t(`publishDialog.create.managed.${stage}`));
+          });
+          if (!controller.signal.aborted) openMarkdownProject(pending);
+        } catch (createError) {
+          if (controller.signal.aborted) return;
+          setCheckpoint(
+            readMarkdownCreation(user.id, isBook ? "book" : "article"),
+          );
+          setError(
+            createError instanceof MarkdownCreationError
+              ? t(`publishDialog.create.managed.errors.${createError.issue}`)
+              : messageFromError(createError, "creation.contentCreateFailed"),
+          );
+          setNotice("");
+        } finally {
+          if (creationController.current === controller)
+            creationController.current = null;
+          if (!controller.signal.aborted) setCreating(false);
+        }
+        return;
+      }
       if (mode === "blog" || mode === "typst-blog") {
         const saved = await createContent({
           type: "blog",
@@ -396,12 +547,7 @@ export default function PublishCreateDialog({
         tags: tags.slice(0, 6),
         coverUrl,
         book: {
-          kind:
-            mode === "markdown-book"
-              ? "markdown"
-              : mode === "typst-book"
-                ? "typst"
-                : "original",
+          kind: mode === "typst-book" ? "typst" : "original",
           bookTitle: trimmedTitle,
           authors: [],
           pdfUrl: pdfUrl || undefined,
@@ -420,10 +566,6 @@ export default function PublishCreateDialog({
       }
       setCreating(false);
       onClose();
-      if (mode === 'markdown-book') {
-        openOnlineEditorProject('b', saved.id);
-        return;
-      }
       navigate(
         isPdf
           ? contentPath("book", saved.id, saved.title)
@@ -458,7 +600,7 @@ export default function PublishCreateDialog({
                 unstyled
                 type="button"
                 aria-label={t("publishDialog.create.close")}
-                disabled={busy}
+                disabled={closeBlocked}
               >
                 <Icon name="x-lg" />
               </AnimateButton>
@@ -474,7 +616,7 @@ export default function PublishCreateDialog({
                 type="text"
                 value={title}
                 maxLength={120}
-                disabled={creating}
+                disabled={fieldsLocked}
                 onChange={(event) => setTitle(event.currentTarget.value)}
               />
             </label>
@@ -484,7 +626,7 @@ export default function PublishCreateDialog({
                 value={excerpt}
                 maxLength={240}
                 rows={3}
-                disabled={creating}
+                disabled={fieldsLocked}
                 onChange={(event) => setExcerpt(event.currentTarget.value)}
               />
             </label>
@@ -492,7 +634,8 @@ export default function PublishCreateDialog({
               <span>{t("publishDialog.fields.tags")}</span>
               <TagPicker
                 value={tags}
-                disabled={creating}
+                valueMode={isMarkdown ? "id" : "slug"}
+                disabled={fieldsLocked}
                 max={6}
                 placeholder={t("publishDialog.fields.tagPlaceholder")}
                 createMode="add"
@@ -510,7 +653,7 @@ export default function PublishCreateDialog({
                   <Select
                     className="publish-dialog-publication-select"
                     value={visibility}
-                    disabled={creating}
+                    disabled={fieldsLocked}
                     aria-label={t("publishDialog.create.visibility")}
                     onChange={(event) =>
                       setVisibility(
@@ -533,7 +676,7 @@ export default function PublishCreateDialog({
                   <Select
                     className="publish-dialog-publication-select"
                     value={publicationState}
-                    disabled={creating}
+                    disabled={fieldsLocked}
                     aria-label={t("publishDialog.create.publicationState")}
                     onChange={(event) =>
                       setPublicationState(
@@ -573,7 +716,7 @@ export default function PublishCreateDialog({
                 <input
                   type="file"
                   accept="image/*"
-                  disabled={busy}
+                  disabled={busy || fieldsLocked}
                   onChange={changeCover}
                 />
               </label>
@@ -582,7 +725,7 @@ export default function PublishCreateDialog({
                   unstyled
                   type="button"
                   className="latex-blog-cover-remove"
-                  disabled={busy}
+                  disabled={busy || fieldsLocked}
                   onClick={() => setCoverUrl("")}
                 >
                   {t("publishDialog.cover.remove")}
@@ -601,7 +744,7 @@ export default function PublishCreateDialog({
                   <input
                     type="file"
                     accept="application/pdf,.pdf"
-                    disabled={busy}
+                    disabled={busy || fieldsLocked}
                     onChange={uploadPDF}
                   />
                 </label>
@@ -656,19 +799,37 @@ export default function PublishCreateDialog({
                 </label>
               ) : null}
               <div className="publish-dialog-footer-actions">
+                {isMarkdown &&
+                checkpoint?.operation?.state === "ready" &&
+                !creating ? (
+                  <AnimateButton
+                    unstyled
+                    type="button"
+                    className="auth-dialog-link"
+                    onClick={() => void openCreatedDraft()}
+                  >
+                    {t("publishDialog.create.managed.openDraft")}
+                  </AnimateButton>
+                ) : null}
                 <AnimateButton
                   unstyled
                   type="button"
                   className="auth-dialog-link"
-                  disabled={busy}
+                  disabled={closeBlocked}
                   onClick={closeDialog}
                 >
                   {t("common:actions.cancel")}
                 </AnimateButton>
-                <AnimateButton unstyled type="submit" disabled={busy}>
+                <AnimateButton
+                  unstyled
+                  type="submit"
+                  disabled={busy || checkpointError}
+                >
                   {creating
                     ? t("publishDialog.create.creatingAction")
-                    : t("publishDialog.create.createAction")}
+                    : checkpoint
+                      ? t("publishDialog.create.managed.continueAction")
+                      : t("publishDialog.create.createAction")}
                 </AnimateButton>
               </div>
             </div>

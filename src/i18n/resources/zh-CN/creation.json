@@ -81,7 +81,8 @@
         "latexBook": "创建 LaTeX 书籍",
         "typstBook": "创建 Typst 书籍",
         "markdownBook": "创建 Markdown 书籍",
-        "pdfBook": "上传 PDF 书籍"
+        "pdfBook": "上传 PDF 书籍",
+        "markdownBlog": "创建 Markdown 文章"
       },
       "close": "关闭创建窗口",
       "editor": "编辑器",
@@ -104,7 +105,8 @@
         "latexBook": "正在创建 LaTeX 书籍…",
         "typstBook": "正在创建 Typst 书籍…",
         "markdownBook": "正在创建 Markdown 书籍…",
-        "pdfBook": "正在上传 PDF 书籍…"
+        "pdfBook": "正在上传 PDF 书籍…",
+        "markdownBlog": "正在创建 Markdown 文章…"
       },
       "openingRepository": "正在打开 Git 仓库…",
       "activationPending": "内容已写入 Gitea，正在校验并激活精确 commit。激活完成前主站继续保持上一版本或暂不公开。",
@@ -112,6 +114,21 @@
         "pending": "内容已提交审核。",
         "published": "内容已发布。",
         "rejected": "内容未通过审核。"
+      },
+      "managed": {
+        "resume": "有一项创建尚未完成，可以继续。",
+        "preparing": "正在准备项目…",
+        "publishing": "正在提交发布…",
+        "continueAction": "继续创建",
+        "openDraft": "打开草稿",
+        "errors": {
+          "unavailable": "当前无法创建此类项目，请稍后重试。",
+          "accountChanged": "登录账号已改变，请重新打开创建窗口。",
+          "storage": "无法保存创建进度，请检查浏览器存储后重试。",
+          "projectNotReady": "项目尚未就绪，请稍后继续原有创建。",
+          "invalidProject": "无法确认项目，请保留当前进度并稍后重试。",
+          "publishFailed": "项目已创建，发布未完成。可以重试，或打开草稿继续写作。"
+        }
       }
     },
     "pdf": {
@@ -379,7 +396,7 @@
       "submitBook": "提交书籍"
     },
     "status": {
-      "activationPending": "内容已写入 Gitea，正在校验并激活精确 commit。激活完成前主站不会公开新版本。"
+      "chapterLinkFailed": "内容已发布，但章节自动关联失败。"
     },
     "check": {
       "title": "发布检查",
@@ -399,9 +416,6 @@
       "signInToUploadCover": "请先登录后上传封面。",
       "coverImageOnly": "封面只能上传图片文件。",
       "coverTooLarge": "封面图片不能超过 8MB。"
-    },
-    "status": {
-      "chapterLinkFailed": "内容已发布，但章节自动关联失败。"
     }
   },
   "writer": {
