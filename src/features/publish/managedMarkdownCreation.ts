@@ -279,7 +279,8 @@ function validateOperation(
     operation.kind !== checkpoint.intent.kind ||
     operation.sourceFormat !== "markdown" ||
     (checkpoint.operation &&
-      checkpoint.operation.operationId !== operation.operationId) ||
+      (checkpoint.operation.operationId !== operation.operationId ||
+        checkpoint.operation.contentId !== operation.contentId)) ||
     (operation.state === "ready" &&
       (operation.openIntent?.mode !== "managed" ||
         operation.openIntent.owner !== owner ||
@@ -325,12 +326,57 @@ export function markdownCreatedProject(checkpoint: MarkdownCreationCheckpoint) {
   };
 }
 
+function creationBody(checkpoint: MarkdownCreationCheckpoint) {
+  const { intent } = checkpoint;
+  return {
+    kind: intent.kind,
+    sourceFormat: "markdown",
+    title: intent.title,
+    excerpt: intent.excerpt,
+    visibility: intent.visibility,
+    publicationStatus: "draft",
+    coverRef: intent.coverRef,
+    tagIds: intent.tagIds,
+    idempotencyKey: checkpoint.key,
+  };
+}
+
 export async function runMarkdownCreation(
   checkpoint: MarkdownCreationCheckpoint,
   signal: AbortSignal,
   progress: (value: MarkdownCreationProgress) => void,
 ) {
   await checkActor(checkpoint, signal);
+  if (
+    checkpoint.operation &&
+    ["reconciliation_required", "retryable_failure"].includes(
+      checkpoint.operation.state,
+    )
+  ) {
+    // A new user-initiated continuation first observes any server-side repair.
+    // Only an explicitly retryable operation may replay its SAME frozen intent.
+    const observed = await requestJson<Operation>(
+      `${root}/project-creations/${encodeURIComponent(checkpoint.operation.operationId)}`,
+      { auth: "required", signal },
+    );
+    rememberOperation(checkpoint, observed);
+    if (
+      observed.retryable &&
+      ["reconciliation_required", "retryable_failure"].includes(observed.state)
+    ) {
+      await checkActor(checkpoint, signal);
+      const resumed = await requestJson<Operation>(
+        `${root}/project-creations`,
+        {
+          method: "POST",
+          auth: "required",
+          signal,
+          body: creationBody(checkpoint),
+        },
+      );
+      rememberOperation(checkpoint, resumed);
+    }
+  }
   if (!checkpoint.operation) {
     // Recover first, including after an interrupted POST. A 404 permits the SAME key to be submitted.
     try {
@@ -358,7 +404,6 @@ export async function runMarkdownCreation(
       )
         throw new MarkdownCreationError("unavailable");
       await checkActor(checkpoint, signal);
-      const { intent } = checkpoint;
       try {
         const operation = await requestJson<Operation>(
           `${root}/project-creations`,
@@ -366,17 +411,7 @@ export async function runMarkdownCreation(
             method: "POST",
             auth: "required",
             signal,
-            body: {
-              kind: intent.kind,
-              sourceFormat: "markdown",
-              title: intent.title,
-              excerpt: intent.excerpt,
-              visibility: intent.visibility,
-              publicationStatus: "draft",
-              coverRef: intent.coverRef,
-              tagIds: intent.tagIds,
-              idempotencyKey: checkpoint.key,
-            },
+            body: creationBody(checkpoint),
           },
         );
         rememberOperation(checkpoint, operation);

@@ -132,6 +132,87 @@ test("a lost creation response recovers the same key without creating a duplicat
   ).toHaveLength(1);
 });
 
+test("an explicit continuation resumes a retryable failed operation with the original key", async () => {
+  const cp = beginMarkdownCreation("author-1", intent);
+  cp.operation = {
+    ...ready(),
+    state: "reconciliation_required",
+    retryable: true,
+  };
+  vi.mocked(requestJson)
+    .mockResolvedValueOnce(cp.operation)
+    .mockResolvedValueOnce(ready());
+  expect(await run(cp)).toEqual({ owner: "a", repository: "content-42" });
+  expect(requestJson).toHaveBeenNthCalledWith(
+    1,
+    "editor/v1/project-creations/operation-1",
+    expect.objectContaining({ auth: "required" }),
+  );
+  expect(requestJson).toHaveBeenNthCalledWith(
+    2,
+    "editor/v1/project-creations",
+    expect.objectContaining({
+      method: "POST",
+      body: expect.objectContaining({
+        idempotencyKey: cp.key,
+        title: intent.title,
+        publicationStatus: "draft",
+      }),
+    }),
+  );
+  expect(
+    readMarkdownCreation("author-1", "article")?.operation?.contentId,
+  ).toBe("content-42");
+});
+
+test("an already repaired operation is observed without another creation POST", async () => {
+  const cp = beginMarkdownCreation("author-1", intent);
+  cp.operation = {
+    ...ready(),
+    state: "reconciliation_required",
+    retryable: true,
+  };
+  vi.mocked(requestJson).mockResolvedValueOnce(ready());
+  expect(await run(cp)).toEqual({ owner: "a", repository: "content-42" });
+  expect(requestJson).toHaveBeenCalledTimes(1);
+});
+
+test("a non-retryable failed operation is retained without replaying creation", async () => {
+  const cp = beginMarkdownCreation("author-1", intent);
+  cp.operation = {
+    ...ready(),
+    state: "reconciliation_required",
+    retryable: false,
+  };
+  vi.mocked(requestJson).mockResolvedValueOnce(cp.operation);
+  await expect(run(cp)).rejects.toMatchObject({ issue: "projectNotReady" });
+  expect(requestJson).toHaveBeenCalledTimes(1);
+  expect(readMarkdownCreation("author-1", "article")?.key).toBe(cp.key);
+});
+
+test("a retry cannot replace the existing operation's content identity", async () => {
+  const cp = beginMarkdownCreation("author-1", intent);
+  cp.operation = {
+    ...ready(),
+    state: "reconciliation_required",
+    retryable: true,
+  };
+  vi.mocked(requestJson)
+    .mockResolvedValueOnce(cp.operation)
+    .mockResolvedValueOnce({
+      ...ready(),
+      contentId: "other-content",
+      openIntent: {
+        mode: "managed",
+        owner: "a",
+        repository: "other-content",
+        ref: "main",
+      },
+    });
+  await expect(run(cp)).rejects.toMatchObject({ issue: "invalidProject" });
+  expect(cp.operation.contentId).toBe("content-42");
+});
+
 test("closing while source is preparing preserves the operation for continuation", async () => {
   const cp = beginMarkdownCreation("author-1", intent);
   const controller = new AbortController();
