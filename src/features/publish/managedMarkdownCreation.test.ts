@@ -4,6 +4,7 @@ import { getCurrentAuthUser } from "@/services/phoneAuth";
 import {
   beginMarkdownCreation,
   completeMarkdownCreation,
+  markdownCreatedProject,
   readMarkdownCreation,
   runMarkdownCreation,
   type MarkdownCreationIntent,
@@ -60,8 +61,11 @@ const run = (value: ReturnType<typeof beginMarkdownCreation>) =>
   runMarkdownCreation(value, new AbortController().signal, vi.fn());
 
 beforeEach(() => {
+  vi.restoreAllMocks();
   vi.resetAllMocks();
   localStorage.clear();
+  sessionStorage.clear();
+  history.replaceState(null, "");
   vi.mocked(getCurrentAuthUser).mockResolvedValue({ id: "author-1" });
 });
 
@@ -259,4 +263,162 @@ test("a ready response with a different open coordinate is rejected", async () =
     openIntent: { ...ready().openIntent, repository: "different" },
   });
   await expect(run(cp)).rejects.toMatchObject({ issue: "invalidProject" });
+});
+
+const pendingKey = "rinspace-markdown-creation-v1:author-1:article";
+function denyLocalWrites() {
+  const original = Storage.prototype.setItem;
+  return vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+    this: Storage,
+    key,
+    value,
+  ) {
+    if (this === localStorage)
+      throw new DOMException("Full", "QuotaExceededError");
+    original.call(this, key, value);
+  });
+}
+
+test.each(["article", "book"] as const)(
+  "a full localStorage still creates the %s with its original key",
+  async (kind) => {
+    denyLocalWrites();
+    const cp = beginMarkdownCreation("author-1", { ...intent, kind });
+    expect(readMarkdownCreation("author-1", kind)?.key).toBe(cp.key);
+    vi.mocked(requestJson)
+      .mockRejectedValueOnce(missing())
+      .mockResolvedValueOnce({
+        enabled: true,
+        kinds: [kind],
+        sourceFormats: ["markdown"],
+      })
+      .mockResolvedValueOnce(ready(kind));
+    await run(cp);
+    expect(requestJson).toHaveBeenLastCalledWith(
+      "editor/v1/project-creations",
+      expect.objectContaining({
+        body: expect.objectContaining({ idempotencyKey: cp.key }),
+      }),
+    );
+    completeMarkdownCreation(cp);
+    expect(readMarkdownCreation("author-1", kind)).toBeNull();
+  },
+);
+
+test("fallback progress wins over an older local copy and completion suppresses that copy", async () => {
+  const cp = beginMarkdownCreation("author-1", intent);
+  denyLocalWrites();
+  vi.mocked(requestJson).mockResolvedValueOnce(ready());
+  await run(cp);
+  expect(readMarkdownCreation("author-1", "article")?.operation?.state).toBe(
+    "ready",
+  );
+  const originalRemove = Storage.prototype.removeItem;
+  vi.spyOn(Storage.prototype, "removeItem").mockImplementation(function (
+    this: Storage,
+    key,
+  ) {
+    if (this === localStorage)
+      throw new DOMException("Denied", "SecurityError");
+    originalRemove.call(this, key);
+  });
+  completeMarkdownCreation(cp);
+  expect(localStorage.getItem(pendingKey)).not.toBeNull();
+  expect(readMarkdownCreation("author-1", "article")).toBeNull();
+  const next = beginMarkdownCreation("author-1", {
+    ...intent,
+    title: "Next work",
+  });
+  expect(next.key).not.toBe(cp.key);
+  expect(readMarkdownCreation("author-1", "article")?.key).toBe(next.key);
+});
+
+test("a blocked localStorage read uses the existing session copy instead of losing its key", () => {
+  denyLocalWrites();
+  const cp = beginMarkdownCreation("author-1", intent);
+  const original = Storage.prototype.getItem;
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (
+    this: Storage,
+    key,
+  ) {
+    if (this === localStorage)
+      throw new DOMException("Denied", "SecurityError");
+    return original.call(this, key);
+  });
+  expect(readMarkdownCreation("author-1", "article")?.key).toBe(cp.key);
+});
+
+test("history fallback keeps Router state and resumes the same request when Web Storage is blocked", () => {
+  const routerState = { idx: 4, key: "route-key", usr: { from: "/creator" } };
+  history.replaceState(routerState, "");
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    throw new DOMException("Denied", "SecurityError");
+  });
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("Denied", "SecurityError");
+  });
+  const url = location.href;
+  const cp = beginMarkdownCreation("author-1", intent);
+  expect(history.state).toMatchObject(routerState);
+  expect(location.href).toBe(url);
+  expect(readMarkdownCreation("author-1", "article")?.key).toBe(cp.key);
+  completeMarkdownCreation(cp);
+  expect(readMarkdownCreation("author-1", "article")).toBeNull();
+  expect(history.state).toMatchObject(routerState);
+});
+
+test("no creation is sent when all progress stores reject the initial request", () => {
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("Full", "QuotaExceededError");
+  });
+  vi.spyOn(history, "replaceState").mockImplementation(() => {
+    throw new DOMException("Denied", "SecurityError");
+  });
+  expect(() => beginMarkdownCreation("author-1", intent)).toThrow();
+  expect(requestJson).not.toHaveBeenCalled();
+  expect(readMarkdownCreation("author-1", "article")).toBeNull();
+});
+
+test("optional completion history failure never prevents opening a known ready project", async () => {
+  const cp = beginMarkdownCreation("author-1", intent);
+  vi.mocked(requestJson).mockResolvedValueOnce(ready());
+  await run(cp);
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("Full", "QuotaExceededError");
+  });
+  vi.spyOn(history, "replaceState").mockImplementation(() => {
+    throw new DOMException("Denied", "SecurityError");
+  });
+  expect(markdownCreatedProject(cp)).toEqual({
+    owner: "a",
+    repository: "content-42",
+  });
+  expect(() => completeMarkdownCreation(cp)).not.toThrow();
+  expect(readMarkdownCreation("author-1", "article")).toBeNull();
+});
+
+test("a corrupt local copy cannot replace a valid fallback with a different creation", () => {
+  const spy = denyLocalWrites();
+  const cp = beginMarkdownCreation("author-1", intent);
+  spy.mockRestore();
+  localStorage.setItem(pendingKey, "{broken");
+  expect(
+    beginMarkdownCreation("author-1", { ...intent, title: "Changed form" }).key,
+  ).toBe(cp.key);
+  expect(requestJson).not.toHaveBeenCalled();
+});
+
+test("an unrecoverable corrupt pending record is preserved rather than silently creating again", () => {
+  localStorage.setItem(pendingKey, "{broken");
+  expect(() => beginMarkdownCreation("author-1", intent)).toThrow();
+  expect(localStorage.getItem(pendingKey)).toBe("{broken");
+  expect(requestJson).not.toHaveBeenCalled();
+});
+
+test("legacy progress without a revision remains recoverable", () => {
+  const cp = beginMarkdownCreation("author-1", intent);
+  const legacy = { ...cp };
+  delete legacy.revision;
+  localStorage.setItem(pendingKey, JSON.stringify(legacy));
+  expect(readMarkdownCreation("author-1", "article")?.key).toBe(cp.key);
 });

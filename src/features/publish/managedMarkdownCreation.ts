@@ -29,6 +29,7 @@ export type MarkdownCreationCheckpoint = {
   intent: MarkdownCreationIntent;
   operation?: Operation;
   publicationHead?: string;
+  revision?: number;
 };
 
 export type MarkdownCreationProgress = "preparing" | "publishing";
@@ -49,45 +50,171 @@ const root = "editor/v1";
 const storageKey = (actorId: string, kind: MarkdownCreationIntent["kind"]) =>
   `rinspace-markdown-creation-v1:${encodeURIComponent(actorId)}:${kind}`;
 
+const historyNamespace = "__rinspaceMarkdownCreationV1";
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+type ProgressStorage = {
+  read(key: string): string | null;
+  write(key: string, value: string): void;
+  remove(key: string): void;
+};
+
+// A browser may reject one storage area independently of the others. History
+// is a last resort for reloading this tab; keep Router's state and URL intact.
+const progressStores: ProgressStorage[] = [
+  {
+    read: (key) => localStorage.getItem(key),
+    write: (key, value) => localStorage.setItem(key, value),
+    remove: (key) => localStorage.removeItem(key),
+  },
+  {
+    read: (key) => sessionStorage.getItem(key),
+    write: (key, value) => sessionStorage.setItem(key, value),
+    remove: (key) => sessionStorage.removeItem(key),
+  },
+  {
+    read: (key) => {
+      const state: unknown = history.state;
+      if (!isRecord(state) || !isRecord(state[historyNamespace])) return null;
+      const value = state[historyNamespace][key];
+      return typeof value === "string" ? value : null;
+    },
+    write: (key, value) => {
+      const state: unknown = history.state;
+      if (state !== null && !isRecord(state))
+        throw new Error("Unsupported history state");
+      const fields = isRecord(state) ? state : {};
+      const records = isRecord(fields[historyNamespace])
+        ? fields[historyNamespace]
+        : {};
+      history.replaceState(
+        { ...fields, [historyNamespace]: { ...records, [key]: value } },
+        "",
+      );
+    },
+    remove: (key) => {
+      const state: unknown = history.state;
+      if (!isRecord(state) || !isRecord(state[historyNamespace])) return;
+      const records = { ...state[historyNamespace] };
+      delete records[key];
+      const fields = { ...state };
+      if (Object.keys(records).length) fields[historyNamespace] = records;
+      else delete fields[historyNamespace];
+      history.replaceState(fields, "");
+    },
+  },
+];
+
+function readRecords(
+  actorId: string,
+  kind: MarkdownCreationIntent["kind"],
+  key: string,
+) {
+  const records: MarkdownCreationCheckpoint[] = [];
+  let corrupt = false;
+  for (const store of progressStores) {
+    let raw: string | null;
+    try {
+      raw = store.read(key);
+    } catch {
+      // Access restrictions are not evidence that a pending request is corrupt.
+      continue;
+    }
+    if (!raw) continue;
+    try {
+      records.push(decodeCheckpoint(raw, actorId, kind));
+    } catch {
+      corrupt = true;
+    }
+  }
+  return { records, corrupt };
+}
+
+function decodeCheckpoint(
+  raw: string,
+  actorId: string,
+  kind: MarkdownCreationIntent["kind"],
+) {
+  const value = JSON.parse(raw) as MarkdownCreationCheckpoint;
+  if (
+    value?.version !== 1 ||
+    value.actorId !== actorId ||
+    value.intent?.kind !== kind ||
+    typeof value.key !== "string" ||
+    typeof value.intent.title !== "string" ||
+    typeof value.intent.excerpt !== "string" ||
+    typeof value.intent.coverRef !== "string" ||
+    !["open", "private"].includes(value.intent.visibility) ||
+    !["draft", "published"].includes(value.intent.publicationStatus) ||
+    !["online", "git"].includes(value.intent.editorPreference) ||
+    !Array.isArray(value.intent.tagIds) ||
+    !value.intent.tagIds.every((id) => typeof id === "string") ||
+    (value.revision !== undefined &&
+      (!Number.isSafeInteger(value.revision) || value.revision < 0))
+  )
+    throw new MarkdownCreationError("storage");
+  return value;
+}
+
 export function readMarkdownCreation(
   actorId: string,
   kind: MarkdownCreationIntent["kind"],
 ): MarkdownCreationCheckpoint | null {
-  try {
-    const raw = localStorage.getItem(storageKey(actorId, kind));
-    if (!raw) return null;
-    const value = JSON.parse(raw) as MarkdownCreationCheckpoint;
-    if (
-      value.version !== 1 ||
-      value.actorId !== actorId ||
-      value.intent?.kind !== kind ||
-      typeof value.key !== "string" ||
-      typeof value.intent.title !== "string" ||
-      typeof value.intent.excerpt !== "string" ||
-      typeof value.intent.coverRef !== "string" ||
-      !["open", "private"].includes(value.intent.visibility) ||
-      !["draft", "published"].includes(value.intent.publicationStatus) ||
-      !["online", "git"].includes(value.intent.editorPreference) ||
-      !Array.isArray(value.intent.tagIds) ||
-      !value.intent.tagIds.every((id) => typeof id === "string")
-    )
-      throw new Error("Invalid creation checkpoint");
-    return value;
-  } catch {
-    // Never replace an unreadable pending request with another creation.
-    throw new MarkdownCreationError("storage");
+  const key = storageKey(actorId, kind);
+  const pending = readRecords(actorId, kind, key);
+  const latest = pending.records.sort(
+    (a, b) => (b.revision ?? 0) - (a.revision ?? 0),
+  )[0];
+  if (!latest) {
+    if (pending.corrupt) throw new MarkdownCreationError("storage");
+    return null;
   }
+  const completed = readRecords(actorId, kind, `${key}:completed`);
+  if (
+    completed.records.some(
+      (record) =>
+        record.key === latest.key &&
+        (record.revision ?? 0) >= (latest.revision ?? 0),
+    )
+  ) {
+    // Do not mistake an unrelated corrupt pending copy for an empty form.
+    if (pending.corrupt) throw new MarkdownCreationError("storage");
+    return null;
+  }
+  return latest;
+}
+
+function writeCheckpoint(
+  checkpoint: MarkdownCreationCheckpoint,
+  key: string,
+  required: boolean,
+) {
+  const previous = readRecords(checkpoint.actorId, checkpoint.intent.kind, key);
+  checkpoint.revision =
+    Math.max(
+      Date.now(),
+      checkpoint.revision ?? 0,
+      ...previous.records.map((record) => record.revision ?? 0),
+    ) + 1;
+  const raw = JSON.stringify(checkpoint);
+  for (const store of progressStores) {
+    try {
+      store.write(key, raw);
+      if (store.read(key) === raw) return;
+    } catch {
+      // Try the next independent store with the same intent and idempotency key.
+    }
+  }
+  if (required) throw new MarkdownCreationError("storage");
 }
 
 function save(checkpoint: MarkdownCreationCheckpoint) {
-  try {
-    localStorage.setItem(
-      storageKey(checkpoint.actorId, checkpoint.intent.kind),
-      JSON.stringify(checkpoint),
-    );
-  } catch {
-    throw new MarkdownCreationError("storage");
-  }
+  writeCheckpoint(
+    checkpoint,
+    storageKey(checkpoint.actorId, checkpoint.intent.kind),
+    true,
+  );
 }
 
 export function beginMarkdownCreation(
@@ -109,18 +236,25 @@ export function beginMarkdownCreation(
 export function completeMarkdownCreation(
   checkpoint: MarkdownCreationCheckpoint,
 ) {
-  try {
-    // Retain the last completed project for recovery, without resuming it as a new work.
-    localStorage.setItem(
-      `${storageKey(checkpoint.actorId, checkpoint.intent.kind)}:completed`,
-      JSON.stringify(checkpoint),
-    );
-    localStorage.removeItem(
-      storageKey(checkpoint.actorId, checkpoint.intent.kind),
-    );
-  } catch {
-    throw new MarkdownCreationError("storage");
+  const key = storageKey(checkpoint.actorId, checkpoint.intent.kind);
+  checkpoint.revision = Math.max(
+    checkpoint.revision ?? 0,
+    ...readRecords(checkpoint.actorId, checkpoint.intent.kind, key).records.map(
+      (record) => record.revision ?? 0,
+    ),
+  );
+  // Free the pending slot first. Optional completion history must never prevent
+  // entering a project the server has already created.
+  for (const store of progressStores) {
+    try {
+      const raw = store.read(key);
+      if (raw && (JSON.parse(raw) as { key?: unknown }).key === checkpoint.key)
+        store.remove(key);
+    } catch {
+      // A completed marker in another store still suppresses a stale pending copy.
+    }
   }
+  writeCheckpoint(checkpoint, `${key}:completed`, false);
 }
 
 async function checkActor(
@@ -153,6 +287,13 @@ function validateOperation(
         operation.openIntent.ref !== "main"))
   )
     throw new MarkdownCreationError("invalidProject");
+}
+
+function rememberOperation(
+  checkpoint: MarkdownCreationCheckpoint,
+  operation: Operation,
+) {
+  validateOperation(checkpoint, operation);
   checkpoint.operation = operation;
   save(checkpoint);
 }
@@ -202,7 +343,7 @@ export async function runMarkdownCreation(
           body: { idempotencyKey: checkpoint.key },
         },
       );
-      validateOperation(checkpoint, recovered);
+      rememberOperation(checkpoint, recovered);
     } catch (error) {
       if (!(error instanceof ServiceError) || error.status !== 404) throw error;
       const capability = await requestJson<{
@@ -238,7 +379,7 @@ export async function runMarkdownCreation(
             },
           },
         );
-        validateOperation(checkpoint, operation);
+        rememberOperation(checkpoint, operation);
       } catch (createError) {
         // Only definitive validation rejections unlock the form. Unknown outcomes retain the key.
         if (
@@ -250,9 +391,7 @@ export async function runMarkdownCreation(
                 createError.message,
               )))
         )
-          localStorage.removeItem(
-            storageKey(checkpoint.actorId, checkpoint.intent.kind),
-          );
+          completeMarkdownCreation(checkpoint);
         throw createError;
       }
     }
@@ -272,7 +411,7 @@ export async function runMarkdownCreation(
       `${root}/project-creations/${encodeURIComponent(operation.operationId)}`,
       { auth: "required", signal },
     );
-    validateOperation(checkpoint, updated);
+    rememberOperation(checkpoint, updated);
   }
   const project = markdownCreatedProject(checkpoint);
   if (checkpoint.intent.publicationStatus === "published") {
