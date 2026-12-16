@@ -51,7 +51,6 @@ import { loadMastodonAccountStatuses, tweetPublishedEvent, type MastodonStatusSu
 import {
   getCurrentUser,
   loadProfile,
-  saveProfile,
   uploadAvatarFile,
   uploadCoverFile,
 } from '@/services/profile';
@@ -3573,7 +3572,7 @@ function ProfilePage() {
 
   const isOwnProfile = Boolean(
     data &&
-    ((currentUser && (data.user.id === currentUser.id || data.user.username === currentUser.username)) ||
+    ((currentUser?.id && data.user.id === currentUser.id) ||
       (authUser && authUser.id && authUser.id === data.user.id)),
   );
   const canSaveProfile = Boolean(
@@ -3622,6 +3621,7 @@ function ProfilePage() {
       setProfileGraphError('');
       setSelectedGraphNode(null);
       setEditingAbout(false);
+      setEditingProfile(false);
     void Promise.all([
       loadPersonalUserInfo(username),
       loadPersonalQATop(username),
@@ -3680,8 +3680,7 @@ function ProfilePage() {
         setAuthUser(nextAuthUser);
         setCurrentUser(nextCurrentUser);
         const ownProfile = Boolean(
-          (nextCurrentUser &&
-            (nextCurrentUser.id === user.id || nextCurrentUser.username === user.username)) ||
+          (nextCurrentUser?.id && nextCurrentUser.id === user.id) ||
           (nextAuthUser && nextAuthUser.id === user.id),
         );
         if (ownProfile && nextAuthUser) {
@@ -3690,8 +3689,8 @@ function ProfilePage() {
           setProfileDraft({
             userId: nextCurrentUser?.username || user.username,
             displayName: profile?.nickname || nextCurrentUser?.display_name || user.display_name || user.username,
-            avatar: profile?.avatarDataUrl || nextCurrentUser?.avatar.custom || nextCurrentUser?.avatar.gravatar || user.avatar,
-            coverUrl: profile?.coverUrl || nextCurrentUser?.cover_url || user.cover_url || '',
+            avatar: profile?.avatarDataUrl ?? nextCurrentUser?.avatar.custom ?? user.avatar,
+            coverUrl: profile?.coverUrl ?? nextCurrentUser?.cover_url ?? user.cover_url ?? '',
             bio: nextCurrentUser?.bio || user.bio || '',
             website: nextCurrentUser?.website || user.website || '',
             location: nextCurrentUser?.location || user.location || '',
@@ -3724,6 +3723,15 @@ function ProfilePage() {
       socialController.abort();
     };
   }, [username]);
+
+  useEffect(() => {
+    if (loading || searchParams.get('edit') !== 'profile' || !authUser || !data ||
+        data.user.username !== username || !authUser.id || !isOwnProfile) return;
+    setEditingProfile(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete('edit');
+    setSearchParams(next, { replace: true });
+  }, [authUser, data, isOwnProfile, loading, searchParams, setSearchParams, username]);
 
   useEffect(() => {
     if (!data?.user.id) return undefined;
@@ -3895,22 +3903,12 @@ function ProfilePage() {
 
   const saveIdentity = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!authUser || !data) return;
+    if (!authUser || !data || !isOwnProfile || !editingProfile || !canSaveProfile) return;
     setSavingProfile(true);
     setEditError('');
     setEditNotice('');
     try {
       const nickname = profileDraft.displayName.trim();
-      await saveProfile(authUser, {
-        username: profileDraft.userId,
-        nickname,
-        avatarDataUrl: profileDraft.avatar,
-        coverUrl: profileDraft.coverUrl,
-        bio: profileDraft.bio,
-        website: profileDraft.website,
-        location: profileDraft.location,
-        aboutHtml: profileDraft.aboutHtml,
-      });
       const nextUser = await updateCurrentUserInfo({
         displayName: nickname,
         username: profileDraft.userId,
@@ -3937,7 +3935,7 @@ function ProfilePage() {
           about_html: nextUser.about_html,
         },
       } : current);
-      setEditNotice(t('profile.notices.saved'));
+      setEditNotice(nextUser.profileSyncPending ? t('profile.notices.syncPending') : t('profile.notices.saved'));
       setEditingProfile(false);
       const nextPath = routeProfilePath(nextUser.username);
       if (nextUser.username && nextUser.username !== username) {
@@ -3982,7 +3980,7 @@ function ProfilePage() {
       const nextUser = await updateCurrentUserInfo({
         displayName: data.user.display_name,
         username: data.user.username,
-        avatar: { type: 'custom', custom: data.user.avatar },
+        avatar: { type: 'custom', custom: currentUser?.avatar.custom ?? data.user.avatar },
         coverUrl: data.user.cover_url,
         bio: data.user.bio,
         website: data.user.website,
@@ -4003,7 +4001,7 @@ function ProfilePage() {
       } : current);
       setAboutDraft(nextUser.about_html);
       setEditingAbout(false);
-      setEditNotice(t('profile.notices.aboutSaved'));
+      setEditNotice(nextUser.profileSyncPending ? t('profile.notices.syncPending') : t('profile.notices.aboutSaved'));
     } catch (aboutError) {
       setEditError(localizedErrorMessage(aboutError, 'identity.profileAboutSaveFailed'));
     } finally {

@@ -1,7 +1,7 @@
 import { Icon , useNoticeToasts } from 'components/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import SiteTopbar from '@/components/SiteTopbarShell';
 
 import AvatarName from '@/components/AvatarName';
@@ -249,6 +249,9 @@ function VoteList({ items, locale, t }: { items: PersonalVoteSummary[]; locale: 
 }
 
 function MePage() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const editProfile = searchParams.get('edit') === 'profile';
   const { t } = useFeatureTranslation('identity');
   const { t: tNavigation } = useFeatureTranslation('navigation');
   const locale = useResolvedLocale();
@@ -263,7 +266,7 @@ function MePage() {
     let cancelled = false;
     setLoading(true);
     setError('');
-    void loadCurrentUserInfo()
+    void loadCurrentUserInfo(editProfile)
       .then(async (user) => {
         if (!user) {
           return {
@@ -281,6 +284,10 @@ function MePage() {
             commentCount: 0,
             voteCount: 0,
           };
+        }
+        if (editProfile && user.username) {
+          if (!cancelled) navigate(`${profilePath(user.username)}?edit=profile`, { replace: true });
+          return null;
         }
         const [collections, follows, questions, answers, comments, votes] = await Promise.all([
           loadPersonalCollectionPage({ page: 1, pageSize: 8 }),
@@ -307,7 +314,7 @@ function MePage() {
         };
       })
       .then((nextData) => {
-        if (!cancelled) setData(nextData);
+        if (!cancelled && nextData) setData(nextData);
       })
       .catch((meError) => {
         if (!cancelled) setError(localizedErrorMessage(meError, 'identity.meLoadFailed'));
@@ -319,7 +326,7 @@ function MePage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [editProfile, navigate]);
 
   const title = useMemo(() => {
     const brandName = tNavigation('brandName');

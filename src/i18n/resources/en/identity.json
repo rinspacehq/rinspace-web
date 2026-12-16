@@ -207,6 +207,7 @@
       "avatarUploaded": "Avatar uploaded. Save the profile to apply it.",
       "coverUploaded": "Cover uploaded. Save the profile to apply it.",
       "saved": "Profile saved.",
+      "syncPending": "Profile saved. Inner world updates are delayed. We’ll retry automatically.",
       "aboutSaved": "About page saved."
     },
     "relations": {

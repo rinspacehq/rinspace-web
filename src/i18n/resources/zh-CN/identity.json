@@ -207,6 +207,7 @@
       "avatarUploaded": "头像已上传，保存资料后生效。",
       "coverUploaded": "封面已上传，保存资料后生效。",
       "saved": "个人资料已保存。",
+      "syncPending": "资料已保存，里世界暂未更新，系统会自动重试。",
       "aboutSaved": "关于页面已保存。"
     },
     "relations": {

@@ -9688,7 +9688,7 @@ export async function loadCurrentUserInfo(refresh = false): Promise<CurrentUserI
 
 export async function updateCurrentUserInfo(
   input: CurrentUserInfoUpdateInput,
-): Promise<CurrentUserInfo> {
+): Promise<CurrentUserInfo & { profileSyncPending?: boolean }> {
   const accessToken = await getAuthAccessToken();
   if (!accessToken && !getStoredSession()) {
     throw new Error("请先登录后更新资料。");
@@ -9729,7 +9729,7 @@ export async function updateCurrentUserInfo(
     expiresAt: Date.now() + currentUserInfoCacheLifetimeMs,
     value: parsed,
   };
-  return parsed;
+  return response.status === 202 ? { ...parsed, profileSyncPending: true } : parsed;
 }
 
 export async function loadUserActionRecord(
