@@ -11,6 +11,7 @@ import { loadContentFeed } from '@/services/domains/article';
 import {
   loadCollectionFolderPage,
   loadCurrentUserInfo,
+  updateCurrentUserInfo,
   loadPersonalAnswerPage,
   loadPersonalCollectionPage,
   loadPersonalCommentPage,
@@ -20,7 +21,7 @@ import {
   loadUserBadgeAwards,
 } from '@/services/domains/identity';
 import { loadMastodonAccountStatuses } from '@/services/mastodonSocial';
-import { getCurrentUser, loadProfile } from '@/services/profile';
+import { getCurrentUser, loadProfile, saveProfile } from '@/services/profile';
 import ProfilePage from './index';
 
 let resolvedTheme: 'light' | 'dark' = 'light';
@@ -288,6 +289,50 @@ describe('Profile localization', () => {
       undefined,
       expect.any(AbortSignal),
     );
+  });
+
+  it('does not offer editing when the handle is reused by another account', async () => {
+    await switchLanguage('en');
+    vi.mocked(loadPersonalUserInfo).mockResolvedValueOnce({ ...publicProfile, id: 'different-owner' });
+    const view = render(
+      <HelmetProvider>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/@profile-user?edit=profile']}>
+            <Routes>
+              <Route path="/:username" element={<ProfilePage />} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      </HelmetProvider>,
+    );
+    expect(await view.findByText('作者保留姓名')).toBeTruthy();
+    expect(view.queryByLabelText('Display name')).toBeNull();
+    expect(view.queryByRole('button', { name: 'Edit profile' })).toBeNull();
+    expect(loadProfile).not.toHaveBeenCalled();
+  });
+
+  it('opens the shared profile link for the owner and sends a single update', async () => {
+    await switchLanguage('en');
+    vi.mocked(updateCurrentUserInfo).mockResolvedValue({ ...currentUser, profileSyncPending: true });
+    const view = render(
+      <HelmetProvider>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/@profile-user?edit=profile']}>
+            <Routes>
+              <Route path="/:username" element={<ProfilePage />} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      </HelmetProvider>,
+    );
+    const input = await view.findByLabelText('Display name');
+    fireEvent.change(input, { target: { value: 'Shared profile' } });
+    fireEvent.submit(input.closest('form')!);
+    await waitFor(() => expect(updateCurrentUserInfo).toHaveBeenCalledTimes(1));
+    expect(updateCurrentUserInfo).toHaveBeenCalledWith(expect.objectContaining({ displayName: 'Shared profile' }));
+    expect(saveProfile).not.toHaveBeenCalled();
+    expect(await view.findByText(/Inner world updates are delayed/)).toBeTruthy();
+    await waitFor(() => expect(view.queryByLabelText('Display name')).toBeNull());
   });
 
   it('rebuilds structured metadata and keeps active and unsaved state across a live switch', async () => {

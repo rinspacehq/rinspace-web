@@ -2492,6 +2492,7 @@ export type TranslationKey =
   | "identity:profile.notices.avatarUploaded"
   | "identity:profile.notices.coverUploaded"
   | "identity:profile.notices.saved"
+  | "identity:profile.notices.syncPending"
   | "identity:profile.notices.uploadingAvatar"
   | "identity:profile.notices.uploadingCover"
   | "identity:profile.recentCollections"
