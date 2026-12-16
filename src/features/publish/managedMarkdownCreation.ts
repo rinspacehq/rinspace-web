@@ -1,7 +1,11 @@
 import { requestJson, ServiceError } from "@/services/httpClient";
 import { getCurrentAuthUser } from "@/services/phoneAuth";
 
+export type WritingFormat = "markdown" | "latex" | "typst";
+
 export type MarkdownCreationIntent = {
+  // An explicit format marks a direct, private draft. Preserve legacy form checkpoints.
+  sourceFormat?: WritingFormat;
   kind: "article" | "book";
   title: string;
   excerpt: string;
@@ -47,8 +51,14 @@ export class MarkdownCreationError extends Error {
 }
 
 const root = "editor/v1";
-const storageKey = (actorId: string, kind: MarkdownCreationIntent["kind"]) =>
-  `rinspace-markdown-creation-v1:${encodeURIComponent(actorId)}:${kind}`;
+const storageKey = (
+  actorId: string,
+  kind: MarkdownCreationIntent["kind"],
+  format?: WritingFormat,
+) =>
+  format
+    ? `rinspace-writing-v1:${encodeURIComponent(actorId)}:${kind}:${format}`
+    : `rinspace-markdown-creation-v1:${encodeURIComponent(actorId)}:${kind}`;
 
 const historyNamespace = "__rinspaceMarkdownCreationV1";
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -160,8 +170,9 @@ function decodeCheckpoint(
 export function readMarkdownCreation(
   actorId: string,
   kind: MarkdownCreationIntent["kind"],
+  format?: WritingFormat,
 ): MarkdownCreationCheckpoint | null {
-  const key = storageKey(actorId, kind);
+  const key = storageKey(actorId, kind, format);
   const pending = readRecords(actorId, kind, key);
   const latest = pending.records.sort(
     (a, b) => (b.revision ?? 0) - (a.revision ?? 0),
@@ -170,6 +181,14 @@ export function readMarkdownCreation(
     if (pending.corrupt) throw new MarkdownCreationError("storage");
     return null;
   }
+  if (
+    latest.intent.sourceFormat !== format ||
+    (format &&
+      (latest.intent.publicationStatus !== "draft" ||
+        latest.intent.visibility !== "private" ||
+        latest.intent.editorPreference !== "online"))
+  )
+    throw new MarkdownCreationError("storage");
   const completed = readRecords(actorId, kind, `${key}:completed`);
   if (
     completed.records.some(
@@ -212,7 +231,11 @@ function writeCheckpoint(
 function save(checkpoint: MarkdownCreationCheckpoint) {
   writeCheckpoint(
     checkpoint,
-    storageKey(checkpoint.actorId, checkpoint.intent.kind),
+    storageKey(
+      checkpoint.actorId,
+      checkpoint.intent.kind,
+      checkpoint.intent.sourceFormat,
+    ),
     true,
   );
 }
@@ -221,7 +244,11 @@ export function beginMarkdownCreation(
   actorId: string,
   intent: MarkdownCreationIntent,
 ): MarkdownCreationCheckpoint {
-  const existing = readMarkdownCreation(actorId, intent.kind);
+  const existing = readMarkdownCreation(
+    actorId,
+    intent.kind,
+    intent.sourceFormat,
+  );
   if (existing) return existing;
   const checkpoint: MarkdownCreationCheckpoint = {
     version: 1,
@@ -236,7 +263,11 @@ export function beginMarkdownCreation(
 export function completeMarkdownCreation(
   checkpoint: MarkdownCreationCheckpoint,
 ) {
-  const key = storageKey(checkpoint.actorId, checkpoint.intent.kind);
+  const key = storageKey(
+    checkpoint.actorId,
+    checkpoint.intent.kind,
+    checkpoint.intent.sourceFormat,
+  );
   checkpoint.revision = Math.max(
     checkpoint.revision ?? 0,
     ...readRecords(checkpoint.actorId, checkpoint.intent.kind, key).records.map(
@@ -277,7 +308,7 @@ function validateOperation(
     !operation?.operationId ||
     !operation.contentId ||
     operation.kind !== checkpoint.intent.kind ||
-    operation.sourceFormat !== "markdown" ||
+    operation.sourceFormat !== (checkpoint.intent.sourceFormat ?? "markdown") ||
     (checkpoint.operation &&
       (checkpoint.operation.operationId !== operation.operationId ||
         checkpoint.operation.contentId !== operation.contentId)) ||
@@ -330,7 +361,7 @@ function creationBody(checkpoint: MarkdownCreationCheckpoint) {
   const { intent } = checkpoint;
   return {
     kind: intent.kind,
-    sourceFormat: "markdown",
+    sourceFormat: intent.sourceFormat ?? "markdown",
     title: intent.title,
     excerpt: intent.excerpt,
     visibility: intent.visibility,
@@ -400,7 +431,9 @@ export async function runMarkdownCreation(
       if (
         !capability.enabled ||
         !capability.kinds.includes(checkpoint.intent.kind) ||
-        !capability.sourceFormats.includes("markdown")
+        !capability.sourceFormats.includes(
+          checkpoint.intent.sourceFormat ?? "markdown",
+        )
       )
         throw new MarkdownCreationError("unavailable");
       await checkActor(checkpoint, signal);
@@ -471,7 +504,8 @@ export async function runMarkdownCreation(
       if (
         detail.project.access !== "owner" ||
         detail.project.management.contentId !== project.repository ||
-        detail.project.management.sourceFormat !== "markdown" ||
+        detail.project.management.sourceFormat !==
+          (checkpoint.intent.sourceFormat ?? "markdown") ||
         !Number.isSafeInteger(detail.project.id) ||
         !/^[a-f0-9]{40}$/.test(detail.remoteHead)
       )

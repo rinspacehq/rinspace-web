@@ -60,6 +60,7 @@ import {
   PublishingActions,
   SessionMenu,
 } from "@/features/topbar";
+import DirectWriting from "@/features/publish/DirectWriting";
 import PublishCreateDialog, {
   type PublishDialogMode,
 } from "@/features/publish/PublishCreateDialog";
@@ -283,6 +284,7 @@ export default function SiteTopbar({
     const interval = window.setInterval(tick, 1000);
     return () => window.clearInterval(interval);
   }, [authDialogOpen, authResendAt]);
+  const [creationActor, setCreationActor] = useState("");
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const [publishDialogMode, setPublishDialogMode] =
     useState<PublishDialogMode>("blog");
@@ -672,12 +674,13 @@ export default function SiteTopbar({
   };
 
   const openPublishDialog = (mode: PublishDialogMode) => {
-    if (!user) {
+    if (!user?.id) {
       setAuthDialogOpen(true);
       return;
     }
     setPublishMenuOpen(false);
     setCompactMenuOpen(false);
+    setCreationActor(user.id);
     setPublishDialogMode(mode);
     setPublishDialogOpen(true);
   };
@@ -1251,12 +1254,13 @@ export default function SiteTopbar({
           />
         )}
       </RinspaceTopbarControls>
-      <PublishCreateDialog
-        open={publishDialogOpen}
-        mode={publishDialogMode}
-        user={user}
-        onClose={() => setPublishDialogOpen(false)}
-      />
+      {publishDialogMode === "pdf-book" ? (
+        <PublishCreateDialog open={publishDialogOpen} mode={publishDialogMode}
+          user={user} onClose={() => setPublishDialogOpen(false)} />
+      ) : publishDialogOpen && creationActor === user?.id ? (
+        <DirectWriting mode={publishDialogMode} actor={creationActor}
+          onClose={() => setPublishDialogOpen(false)} />
+      ) : null}
       <TagCreationFlow
         open={tagCreateDialogOpen}
         onOpenChange={setTagCreateDialogOpen}
