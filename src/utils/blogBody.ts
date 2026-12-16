@@ -234,14 +234,13 @@ function validMarkdownPageBlocks(schemaVersion: string, page: Record<string, unk
 }
 
 /**
- * Reads only the server-owned, durable Markdown article result contract. Invalid, incomplete,
- * legacy, or source-only bodies intentionally return null so the reader can use its historical
- * browser fallback. The HTML is still passed through the reader sanitizer before insertion.
+ * A bound article can keep its source exclusively in Git. Legacy results without a bound
+ * entrypoint still need their source marker and dependency hash. Invalid results return
+ * null. The reader sanitizes the HTML before insertion.
  */
 export function markdownStoredArticleRender(body: string): StoredMarkdownArticleRender | null {
-  const source = markdownBlogSource(body);
   const encoded = extractMarkedSection(body, markdownRenderMarker);
-  if (!source || !encoded) return null;
+  if (!encoded) return null;
   const decoded = decodeBase64UrlUtf8(encoded);
   if (!decoded) return null;
   let stored: unknown;
@@ -254,6 +253,7 @@ export function markdownStoredArticleRender(body: string): StoredMarkdownArticle
     return null;
   }
   const activeBinding = stored.entrypoint !== undefined;
+  if (!activeBinding && !markdownBlogSource(body)) return null;
   if (activeBinding) {
     if (
       !isNonEmptyString(stored.entrypoint) ||

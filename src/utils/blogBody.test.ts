@@ -143,6 +143,33 @@ test('decodes a v2 durable Markdown article result with semantic blocks', () => 
   expect(render?.jobId).toBe(testJobId);
 });
 
+test('reads a bound Markdown article when the source lives only in the repository', () => {
+  const id = `rb_${'1'.repeat(32)}`;
+  const body = storedMarkdownRenderBody({
+    entrypoint: 'main.md',
+    sourcePath: 'main.md',
+    bundleSchema: 'rin-document-bundle/v2',
+    fragment: `<p data-rin-block-id="${id}" data-rin-block-kind="paragraph">Final HTML</p>`,
+    blocks: [{ id, kind: 'paragraph', text: 'Final HTML', textHash: testHashA, headingPath: [] }],
+    dependencyHashes: [testHashB],
+  }).split('[[/RIN_MARKDOWN_SOURCE]]')[1];
+
+  expect(markdownBlogSource(body)).toBe('');
+  expect(markdownStoredArticleRender(body)?.html).toContain('Final HTML');
+});
+
+test('still rejects unbound or mismatched Markdown results without a source copy', () => {
+  for (const options of [
+    {},
+    { entrypoint: 'other.md' },
+    { entrypoint: 'article.md', adapterVersion: 'wrong-adapter' },
+    { entrypoint: 'article.md', bundleSchema: 'rin-document-bundle/v2', blocks: [] },
+  ]) {
+    const body = storedMarkdownRenderBody(options).split('[[/RIN_MARKDOWN_SOURCE]]')[1];
+    expect(markdownStoredArticleRender(body)).toBe(null);
+  }
+});
+
 test('rejects a v2 durable Markdown result without matching semantic blocks', () => {
   const id = `rb_${'1'.repeat(32)}`;
   const render = markdownStoredArticleRender(storedMarkdownRenderBody({
