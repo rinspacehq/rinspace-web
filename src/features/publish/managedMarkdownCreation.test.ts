@@ -503,3 +503,53 @@ test("legacy progress without a revision remains recoverable", () => {
   localStorage.setItem(pendingKey, JSON.stringify(legacy));
   expect(readMarkdownCreation("author-1", "article")?.key).toBe(cp.key);
 });
+
+test.each(["markdown", "latex", "typst"] as const)(
+  "direct %s drafts recover per format and never issue publication",
+  async (sourceFormat) => {
+    for (const kind of ["article", "book"] as const) {
+      const full = beginMarkdownCreation("author-1", {
+        ...intent,
+        kind,
+        publicationStatus: "published",
+      });
+      const direct = beginMarkdownCreation("author-1", {
+        ...intent,
+        kind,
+        sourceFormat,
+        title: "",
+        excerpt: "",
+        tagIds: [],
+      });
+      expect(direct.key).not.toBe(full.key);
+      expect(readMarkdownCreation("author-1", kind, sourceFormat)?.key).toBe(
+        direct.key,
+      );
+      vi.mocked(requestJson)
+        .mockRejectedValueOnce(missing())
+        .mockResolvedValueOnce({
+          enabled: true,
+          kinds: [kind],
+          sourceFormats: [sourceFormat],
+        })
+        .mockResolvedValueOnce({ ...ready(kind), sourceFormat });
+      await run(direct);
+      expect(requestJson).toHaveBeenLastCalledWith(
+        "editor/v1/project-creations",
+        expect.objectContaining({
+          method: "POST",
+          body: expect.objectContaining({
+            title: "",
+            sourceFormat,
+            visibility: "private",
+            publicationStatus: "draft",
+            idempotencyKey: direct.key,
+          }),
+        }),
+      );
+      completeMarkdownCreation(direct);
+      expect(readMarkdownCreation("author-1", kind, sourceFormat)).toBeNull();
+      expect(readMarkdownCreation("author-1", kind)?.key).toBe(full.key);
+    }
+  },
+);
