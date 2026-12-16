@@ -5411,7 +5411,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
               if (!cancelled) {
                 applyPostMainDetail(detail);
               }
-              if (isBlogTypographyTest) return;
+              if (isBlogTypographyTest || isPrivatePublication(detail)) return;
               void loadPostCommentThread(detail).catch(() => {
                 if (!cancelled) setPostComments([]);
               });
@@ -5506,7 +5506,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
 
   useEffect(() => {
     let cancelled = false;
-    if (!post || isBlogTypographyTest || kind === "blog") {
+    if (!post || isBlogTypographyTest || kind === "blog" || isPrivatePublication(post)) {
       setReactions([]);
       setReactionError("");
       setReactionLoading(false);
@@ -5642,8 +5642,10 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
     [kind, post?.title, t],
   );
   const isBookReadingPage = isBookReadingRoute;
+  const privatePublication = isPrivatePublication(post);
   const hasUnifiedContentComments = Boolean(
     post &&
+    !privatePublication &&
     (post.type === "blog" || post.type === "book" || post.type === "announcement") &&
     !isBookReadingPage,
   );
@@ -5970,6 +5972,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
     if (
       !post ||
       isBlogTypographyTest ||
+      isPrivatePublication(post) ||
       post.type === "book" ||
       post.type === "dynamic" ||
       post.type === "status"
@@ -10898,7 +10901,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
   };
 
   const renderBlogLikeSection = (compact = false) => {
-    if (!post || kind !== "blog") return null;
+    if (!post || privatePublication || kind !== "blog") return null;
     const displayedCollectionCount =
       collectionCount ?? collectionCountHint(post) ?? 0;
     const displayedReportCount = post.reportCount ?? 0;
@@ -12827,7 +12830,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
   };
 
   const renderRevisionPanel = () => {
-    if (!post) return null;
+    if (!post || privatePublication) return null;
     const objectId = question
       ? revisionObjectIdFromQuestion(question)
       : revisionObjectIdFromPost(post);
@@ -13393,8 +13396,8 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
                 {isBookReadingPage ? renderBookReaderPageFooter() : null}
                 {!isBookReadingPage ? renderBookOverviewIntro() : null}
                 {!isBookReadingPage ? renderBookMetadata() : null}
-                {!isBookReadingPage ? renderBookActivityShelf() : null}
-                {!isBookReadingPage ? renderBookReviews() : null}
+                {!isBookReadingPage && canLoadPublicBookFeatures(post) ? renderBookActivityShelf() : null}
+                {!isBookReadingPage && canLoadPublicBookFeatures(post) ? renderBookReviews() : null}
                 {post.type !== "book" ? renderDynamicSocialProof() : null}
                 {post.type !== "book" ? renderDynamicRepostComposer() : null}
                 {!isDynamicDetail && post.type !== "book"
@@ -13413,7 +13416,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
                     "comment-thread question-comments",
                     true,
                   )
-                ) : hasUnifiedContentComments ? (
+                ) : privatePublication ? null : hasUnifiedContentComments ? (
                   renderUnifiedContentComments()
                 ) : post.type === "book" ? null : (
                   <section
@@ -13928,8 +13931,8 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
 
             {post.type === "book" && !isBookReadingPage ? (
               <aside className="detail-side book-detail-side">
-                {renderRelatedBooksPanel()}
-                {renderBookRatingStatsPanel()}
+                {canLoadPublicBookFeatures(post) ? renderRelatedBooksPanel() : null}
+                {canLoadPublicBookFeatures(post) ? renderBookRatingStatsPanel() : null}
                 <PublicationProgressPanel progress={publicationProgress} />
                 <SiteIcpLink />
               </aside>
@@ -14257,7 +14260,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
                 {!isThreadLikeDetail && kind !== "blog"
                   ? renderRevisionPanel()
                   : null}
-                {!isThreadLikeDetail && kind !== "blog" && !question ? (
+                {!privatePublication && !isThreadLikeDetail && kind !== "blog" && !question ? (
                   <section className="panel detail-jump">
                     <Link to="/">{t("detail.jump.home")}</Link>
                     <Link
