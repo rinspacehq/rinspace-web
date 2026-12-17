@@ -4,20 +4,23 @@
 
 .rin-app-shell > .topbar {
   --rin-topbar-search-min: 240px;
-  --rin-topbar-side-min: 160px;
+  /* Use the same gutters before and after folding the account actions.
+     A change here must not give the layout observer room to unfold them. */
+  --rin-topbar-gutter: clamp(16px, 4vw - 12px, 28px);
+  --rin-topbar-gap: clamp(10px, 2vw - 4px, 16px);
   position: sticky;
   inset-block-start: 0;
   z-index: 100;
   display: grid;
   grid-template-columns:
-    minmax(var(--rin-topbar-side-min), 1fr)
-    minmax(var(--rin-topbar-search-min), 420px)
-    minmax(var(--rin-topbar-side-min), 1fr);
+    minmax(max-content, 1fr)
+    minmax(var(--rin-topbar-search-min), clamp(240px, 50vw - 180px, 420px))
+    minmax(max-content, 1fr);
   align-items: center;
-  gap: 16px;
+  gap: var(--rin-topbar-gap);
   block-size: 64px;
   min-block-size: 64px;
-  padding: 0 28px;
+  padding: 0 var(--rin-topbar-gutter);
   border-block-end: 1px solid var(--rin-border);
   background: color-mix(in srgb, var(--rin-canvas) 90%, transparent);
   color: var(--rin-ink);
@@ -91,7 +94,11 @@ html:lang(en) .rin-app-shell > .topbar .brand-word {
   filter: invert(1);
 }
 
+/* Route styles used to place the form on row two and hide the input at
+   620px. Only the measured minimal layout owns the search overlay. */
 .rin-app-shell > .topbar .topbar-search {
+  grid-row: 1;
+  inset: auto;
   grid-column: 2;
   position: relative;
   display: inline-flex;
@@ -107,6 +114,9 @@ html:lang(en) .rin-app-shell > .topbar .brand-word {
 }
 
 .rin-app-shell > .topbar .topbar-search input {
+  position: static;
+  opacity: 1;
+  pointer-events: auto;
   inline-size: 100%;
   min-inline-size: 0;
   min-block-size: 30px;
@@ -137,6 +147,8 @@ html:lang(en) .rin-app-shell > .topbar .brand-word {
 
 .rin-app-shell > .topbar .account-nav {
   grid-column: 3;
+  max-inline-size: none;
+  overflow: visible;
   position: relative;
   min-inline-size: 0;
   justify-self: end;
@@ -404,16 +416,6 @@ html:lang(en) .rin-app-shell > .topbar .brand-word {
 
 .rin-app-shell .rin-app-frame {
   min-block-size: calc(100dvh - 64px);
-}
-
-.rin-app-shell
-  > .topbar:is([data-topbar-layout="compact"], [data-topbar-layout="minimal"]) {
-  grid-template-columns:
-    minmax(var(--rin-topbar-side-min), 1fr)
-    minmax(var(--rin-topbar-search-min), 420px)
-    minmax(var(--rin-topbar-side-min), 1fr);
-  gap: 10px;
-  padding-inline: 16px;
 }
 
 .rin-app-shell

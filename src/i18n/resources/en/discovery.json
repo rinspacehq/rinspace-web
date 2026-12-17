@@ -317,11 +317,6 @@
       "confirm": "Save"
     },
     "sidebar": {
-      "today": "Today",
-      "syncing": "Syncing",
-      "reads": "Work reads today",
-      "fans": "New followers today",
-      "failed": "Sidebar sync failed. Default values are shown.",
       "hotDiscussions": "Recent discussions",
       "emptyDiscussions": "No recent discussions.",
       "recommended": "People to follow",

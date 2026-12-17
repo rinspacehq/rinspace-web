@@ -650,7 +650,6 @@
 [data-theme="dark"] .home-book-resource-badge { color: var(--rin-accent); }
 [data-theme="dark"] .home-book-resource-badge:hover { color: var(--rin-success); }
 [data-theme="dark"] .home-follow-user { border: 1px solid var(--rin-border-subtle); background: rgba(11, 18, 24, .86); }
-[data-theme="dark"] .home-insight-metric { border: 1px solid var(--rin-border-subtle); background: rgba(17, 28, 37, .78); }
 [data-theme="dark"] .home-recommend-panel, [data-theme="dark"] .home-follow-panel { background: rgba(17, 28, 37, .9); }
 [data-theme="dark"] .home-shell { background: var(--rin-canvas); color: var(--rin-ink); }
 [data-theme="dark"] .home-shell :is(.panel,.community-empty-state) { border-color: var(--rin-border-subtle); background: var(--rin-surface); }

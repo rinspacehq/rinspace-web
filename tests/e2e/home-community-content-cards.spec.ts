@@ -229,7 +229,10 @@ test.beforeEach(async ({ page }) => {
           stream: [blog, dynamic, discussion, question, book, pdfBook, markdownBook, publishedBook],
           questionHotlist: [],
           community: [],
-          announcements: [],
+          announcements: [
+            { ...baseItem, type: 'announcement', id: '13', title: '入站必读', accent: 'blue' },
+            { ...baseItem, type: 'announcement', id: '14', title: '维护预告', accent: 'blue' },
+          ],
           tasks: [],
           followedTags: [],
           generatedAt: contentUpdatedAt,
@@ -293,6 +296,87 @@ test.beforeEach(async ({ page }) => {
     }
     await route.fulfill({ json: {} });
   });
+});
+
+test('signed-in home rail omits daily metrics and opens the onboarding docs directly', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem('rinspace-auth-hint', JSON.stringify({ sub: 'viewer' }));
+  });
+  await page.route('**/api/identity/v1/session', (route) =>
+    route.fulfill({ json: identitySessionMock('viewer', 'viewer') }));
+  await page.route('**/docs/', (route) =>
+    route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<title>技术文档</title>' }));
+
+  await page.goto('/');
+  await expect(page.locator('button.account-menu-trigger')).toBeVisible();
+  await expect(page.locator('.home-insight-panel')).toHaveCount(0);
+  await expect(page.getByText('今日数据', { exact: true })).toHaveCount(0);
+  await expect(page.locator('.home-recommend-panel')).toContainText('最近热议');
+  await expect(page.locator('.home-follow-panel')).toContainText('推荐关注');
+
+  const rail = page.locator('.announcement-panel');
+  await expect(rail.getByRole('link', { name: '全部公告' })).toHaveAttribute('href', '/announcements');
+  await expect(rail.getByRole('link', { name: '维护预告' })).toHaveAttribute('href', '/announcements/14');
+  const docs = rail.getByRole('link', { name: '入站必读' });
+  await expect(docs).toHaveAttribute('href', '/docs/');
+  await docs.click();
+  await expect(page).toHaveTitle('技术文档');
+});
+
+test('the home search stays usable and the navigation settles after resizing', async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  test.skip(!['desktop-light', 'mobile-light'].includes(testInfo.project.name));
+  if (testInfo.project.name === 'desktop-light') {
+    await page.addInitScript(() => {
+      localStorage.setItem('rinspace-auth-hint', JSON.stringify({ sub: 'viewer' }));
+    });
+    await page.route('**/api/identity/v1/session', (route) =>
+      route.fulfill({ json: identitySessionMock('viewer', 'viewer') }));
+  }
+  await page.goto('/');
+  const bar = page.locator('.rin-topbar-shell');
+  const input = bar.locator('.topbar-search input');
+  await expect(bar.locator(testInfo.project.name === 'desktop-light'
+    ? 'button.account-menu-trigger' : '.topbar-auth-control')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [1440, 1008, 901, 900, 768, 621, 620, 590, 565, 390, 320, 565, 768, 1008, 1440]) {
+    await page.setViewportSize({ width, height: 850 });
+    const result = await bar.evaluate(async (header) => {
+      const frames = async (n: number) => {
+        for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame);
+      };
+      await frames(6);
+      const layouts = new Set<string | undefined>();
+      for (let i = 0; i < 8; i++) {
+        await frames(1);
+        layouts.add(header.dataset.topbarLayout);
+      }
+      const box = (selector: string) => header.querySelector(selector)!.getBoundingClientRect();
+      const form = box('.topbar-search');
+      const button = header.querySelector('.topbar-search button')!;
+      const rect = button.getBoundingClientRect();
+      return {
+        stable: layouts.size === 1,
+        aligned: form.bottom <= header.getBoundingClientRect().bottom &&
+          box('.brand').right <= form.left && form.right <= box('.account-nav').left,
+        clickable: button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)),
+      };
+    });
+    expect(result, String(width)).toEqual({ stable: true, aligned: true, clickable: true });
+    if (width >= 565) {
+      await expect(input).toHaveCSS('opacity', '1');
+      await input.click();
+      await expect(input).toBeFocused();
+      await page.keyboard.press('Escape');
+    }
+  }
+  await input.fill('a');
+  for (const width of [768, 565, 390, 320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect(input).toHaveValue('a');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveCSS('opacity', '1');
+  }
 });
 
 test('right rail shows the aggregate GitHub stars card below sponsor', async ({ page }, testInfo) => {

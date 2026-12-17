@@ -54,8 +54,8 @@ export function resolveRinspaceTopbarLayout(
     compactNavigationWidth,
     columnGap,
   } = measurements;
-  const fullSideWidth = Math.max(brandWidth, fullNavigationWidth);
-  const compactSideWidth = Math.max(brandWidth, compactNavigationWidth);
+  const fullSideWidth = Math.ceil(Math.max(brandWidth, fullNavigationWidth));
+  const compactSideWidth = Math.ceil(Math.max(brandWidth, compactNavigationWidth));
   const fullRequired =
     fullSideWidth * 2 + searchWidth + columnGap * 2;
   const compactRequired =
@@ -209,10 +209,10 @@ export function RinspaceTopbarFrame({
       const navigation = frame.querySelector<HTMLElement>(".account-nav");
       if (!brand || !search || !navigation) return;
       const style = getComputedStyle(frame);
-      const availableWidth =
-        frame.clientWidth -
-        numericStyleValue(style.paddingInlineStart) -
-        numericStyleValue(style.paddingInlineEnd);
+      // Measure the inline layout even when search is currently an icon.
+      const iconOnly = isMinimalRinspaceTopbar(frame);
+      const gutter = iconOnly ? 16 : numericStyleValue(style.paddingInlineStart);
+      const availableWidth = frame.clientWidth - 2 * gutter;
       const searchWidth = numericStyleValue(
         style.getPropertyValue("--rin-topbar-search-min"),
         240,
@@ -239,23 +239,9 @@ export function RinspaceTopbarFrame({
         searchWidth,
         fullNavigationWidth: fullNavigationWidthRef.current,
         compactNavigationWidth: compactNavigationWidthRef.current,
-        columnGap: numericStyleValue(style.columnGap, 16),
+        columnGap: iconOnly ? 10 : numericStyleValue(style.columnGap, 10),
       };
-      setLayout((current) => {
-        const next = resolveRinspaceTopbarLayout(measurements, current);
-        const navigationWidth =
-          next === "full"
-            ? measurements.fullNavigationWidth
-            : measurements.compactNavigationWidth;
-        const sideWidth = Math.max(measurements.brandWidth, navigationWidth);
-        const sideValue = `${Math.ceil(sideWidth)}px`;
-        if (
-          frame.style.getPropertyValue("--rin-topbar-side-min") !== sideValue
-        ) {
-          frame.style.setProperty("--rin-topbar-side-min", sideValue);
-        }
-        return next;
-      });
+      setLayout((current) => resolveRinspaceTopbarLayout(measurements, current));
     };
     const scheduleMeasure = () => {
       if (animationFrame) return;
