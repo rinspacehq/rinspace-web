@@ -471,6 +471,9 @@ function heartReactionState(summary?: ReactionItem[]): DynamicReactionState | nu
   };
 }
 
+// The onboarding announcement links to the standalone docs site only in the home rail.
+const onboardingAnnouncementId = '13';
+
 function itemPath(
   item: Pick<FeedItem | CompactItem, 'type' | 'id' | 'title' | 'tags' | 'tagItems'>,
 ) {
@@ -1146,7 +1149,6 @@ function HomePage() {
   const [tagActivityLoading, setTagActivityLoading] = useState(false);
   const [tagActivityError, setTagActivityError] = useState('');
   const [homeSidebar, setHomeSidebar] = useState<HomeSidebar>(emptyHomeSidebar);
-  const [homeSidebarLoading, setHomeSidebarLoading] = useState(true);
   const [homeSidebarError, setHomeSidebarError] = useState('');
   const [sponsorSupporters, setSponsorSupporters] = useState<SponsorSupporter[]>([]);
   const [openSourceStars, setOpenSourceStars] = useState<number | null>(null);
@@ -1486,7 +1488,6 @@ function HomePage() {
 
   useEffect(() => {
     let cancelled = false;
-    setHomeSidebarLoading(true);
     setHomeSidebarError('');
     void loadHomeSidebar({ limit: 4 })
       .then((sidebar) => {
@@ -1497,9 +1498,6 @@ function HomePage() {
         if (cancelled) return;
         setHomeSidebar(emptyHomeSidebar);
         setHomeSidebarError(messageFromError(sidebarError, 'home.sidebarLoadFailed'));
-      })
-      .finally(() => {
-        if (!cancelled) setHomeSidebarLoading(false);
       });
     return () => {
       cancelled = true;
@@ -2380,34 +2378,18 @@ function HomePage() {
             </span>
           </span>
         </span>
-        <Link className="sidebar-compact-title" to={itemPath(item)}>
-          <MathInline text={item.title} />
-        </Link>
+        {item.type === 'announcement' && item.id === onboardingAnnouncementId ? (
+          <a className="sidebar-compact-title" href="/docs/">
+            <MathInline text={item.title} />
+          </a>
+        ) : (
+          <Link className="sidebar-compact-title" to={itemPath(item)}>
+            <MathInline text={item.title} />
+          </Link>
+        )}
       </article>
     );
   };
-
-  const renderTodayMetricsCard = () => (
-    <section className="panel home-insight-panel">
-      <div className="panel-heading">
-        <span>{t('home.sidebar.today')}</span>
-        {homeSidebarLoading ? <strong>{t('home.sidebar.syncing')}</strong> : null}
-      </div>
-      <div className="home-insight-grid">
-        <div className="home-insight-metric primary">
-          <span>{t('home.sidebar.reads')}</span>
-          <strong>{formatNumber(locale, homeSidebar.metrics.todayReads, { notation: 'compact' })}</strong>
-        </div>
-        <div className="home-insight-metric">
-          <span>{t('home.sidebar.fans')}</span>
-          <strong>{formatNumber(locale, homeSidebar.metrics.todayNewFans, { notation: 'compact' })}</strong>
-        </div>
-      </div>
-      {homeSidebarError ? (
-        <p className="home-insight-note">{t('home.sidebar.failed')}</p>
-      ) : null}
-    </section>
-  );
 
   const renderHotDiscussionCard = () => (
     <section className="panel home-recommend-panel">
@@ -3058,7 +3040,6 @@ function HomePage() {
             />
           ) : (
             <>
-              {user ? renderTodayMetricsCard() : null}
               {renderHotDiscussionCard()}
               {renderFollowRecommendationCard()}
               <section className="panel forum-panel announcement-panel">

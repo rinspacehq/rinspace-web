@@ -317,11 +317,6 @@
       "confirm": "确认收藏"
     },
     "sidebar": {
-      "today": "今日数据",
-      "syncing": "同步中",
-      "reads": "今日作品阅读数",
-      "fans": "今日新增粉丝数",
-      "failed": "侧栏同步失败，正在显示默认数据。",
       "hotDiscussions": "最近热议",
       "emptyDiscussions": "暂无热议内容。",
       "recommended": "推荐关注",
