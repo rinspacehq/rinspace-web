@@ -46,17 +46,17 @@ test('offers retry on failure without mounting the old writer', async () => {
   vi.mocked(loadContentDetail).mockRejectedValueOnce(new Error('offline'))
     .mockResolvedValue({ id: '41', type: 'blog', authorUid: 'writer' } as never);
   open('/write/markdown?edit=existing-title');
-  expect((await screen.findByRole('alert')).textContent).toBe('editorEntry.failed');
+  expect((await screen.findByRole('alert')).textContent).toBe('content.loadFailed');
   expect(screen.queryByText('Original draft recovery')).toBeNull();
   expect(navigateToOnlineEditorPath).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText('editorEntry.retry'));
+  fireEvent.click(screen.getByText('common.retry'));
   await waitFor(() => expect(navigateToOnlineEditorPath).toHaveBeenCalledTimes(1));
 });
 
 test('does not open a legacy form when anonymous', async () => {
   vi.mocked(getCurrentUser).mockResolvedValueOnce(null);
   open('/write?edit=41');
-  expect(await screen.findByText('editorEntry.login')).toBeTruthy();
+  expect(await screen.findByText('auth.required')).toBeTruthy();
   expect(screen.queryByText('Original draft recovery')).toBeNull();
   expect(loadContentDetail).not.toHaveBeenCalled();
 });
@@ -76,6 +76,6 @@ test.each([
 ])('rejects mismatched projects or another author', async fields => {
   vi.mocked(loadContentDetail).mockResolvedValue({ ...fields, id: '41', book: { kind: 'markdown' } } as never);
   open('/books/41/edit', { kind: 'book', contentRef: '41' });
-  expect(await screen.findByText('editorEntry.unavailable')).toBeTruthy();
+  expect(await screen.findByText('content.unavailable')).toBeTruthy();
   expect(navigateToOnlineEditorPath).not.toHaveBeenCalled();
 });

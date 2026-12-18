@@ -47,7 +47,9 @@
     "awaitingActivation": "待激活",
     "sourceVisibility": "源码可见性",
     "visibility": "可见性",
-    "pageStatus": "页面状态"
+    "pageStatus": "页面状态",
+    "loadFailed": "作品加载失败",
+    "recover": "恢复旧版草稿"
   },
   "edit": {
     "title": "标题",
