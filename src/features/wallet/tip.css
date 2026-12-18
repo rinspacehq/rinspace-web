@@ -1,13 +1,9 @@
 .wallet-tip-form { display: grid; gap: 1rem; min-width: 0; }
-.wallet-tip-form section, .wallet-tip-form form { display: grid; gap: .75rem; }
+.wallet-tip-form section { display: grid; gap: .75rem; }
 .wallet-tip-form h2 { font-size: 1.1rem; margin: 0; }
 .wallet-tip-form p { margin: 0; line-height: 1.65; overflow-wrap: anywhere; }
 .wallet-tip-form code { display: block; overflow-wrap: anywhere; font-size: .8rem; }
-.wallet-tip-form label { display: grid; gap: .5rem; }
-.wallet-tip-form input { min-width: 0; width: 100%; padding: .65rem; border: 1px solid var(--rin-border); border-radius: var(--rin-radius-sm); background: var(--rin-surface); color: var(--rin-ink); }
 .wallet-tip-form strong { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
-.wallet-tip-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-.wallet-tip-dialog { max-width: min(28rem, calc(100vw - 2rem)); }
 .wallet-tip-trigger { flex-shrink: 0; }
 .wallet-tip-trigger-placeholder {
   align-items: center;
@@ -34,4 +30,98 @@
   display: inline-block;
   min-inline-size: 2rem;
   text-align: start;
+}
+
+.wallet-tip-dialog.rin-ui-dialog {
+  inline-size: min(28rem, calc(100vw - 2rem));
+}
+
+.wallet-tip-dialog .rin-ui-dialog-heading { margin-bottom: 1rem; }
+.wallet-tip-dialog .wallet-tip-form { gap: .75rem; }
+.wallet-tip-dialog > .wallet-tip-gifts { margin-bottom: 1rem; }
+
+.wallet-tip-gifts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .5rem;
+}
+
+.wallet-tip-gift {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .2rem;
+  padding: .8rem .15rem;
+  border: 1px solid color-mix(in srgb, var(--rin-border) 62%, transparent);
+  border-radius: var(--rin-radius-md);
+  background: var(--rin-surface);
+  font: inherit;
+  font-size: .9rem;
+  line-height: 1.4;
+  color: var(--rin-ink);
+  cursor: pointer;
+}
+
+.wallet-tip-gift img { margin-bottom: .25rem; }
+.wallet-tip-gift:disabled { cursor: default; }
+.wallet-tip-gifts:has(:enabled) .wallet-tip-gift:disabled { opacity: .48; }
+.wallet-tip-gift[aria-pressed="true"],
+.wallet-tip-gift:enabled:is(:hover, :focus-visible, :active) {
+  border-color: var(--rin-accent);
+  background: color-mix(in srgb, var(--rin-accent) 6%, var(--rin-surface));
+}
+
+.wallet-tip-gift[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--rin-accent);
+  color: var(--rin-accent);
+}
+
+.wallet-tip-price,
+.wallet-tip-context { color: var(--rin-ink-muted); font-size: .82rem; }
+.wallet-tip-price b { color: var(--rin-ink); font-size: .94rem; font-variant-numeric: tabular-nums; }
+.wallet-tip-selection { display: flex; align-items: center; gap: .6rem; font-weight: 600; }
+.wallet-tip-selection strong { margin-left: auto; font-size: 1.1rem; }
+.wallet-tip-form h2 { overflow-wrap: anywhere; }
+.wallet-tip-context {
+  display: flex;
+  align-items: baseline;
+  gap: .6rem;
+  min-height: 1.4rem;
+  line-height: 1.4rem;
+  min-width: 0;
+}
+.wallet-tip-context > span { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.wallet-tip-context > span:first-child { flex: 0 0 auto; max-width: 60%; color: var(--rin-ink); }
+.wallet-tip-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding-top: .85rem;
+  border-top: 1px solid var(--rin-border);
+  color: var(--rin-ink-muted);
+  font-size: .84rem;
+}
+.wallet-tip-actions > span { min-width: 0; overflow-wrap: anywhere; }
+.wallet-tip-actions b { color: var(--rin-ink); font-variant-numeric: tabular-nums; }
+.wallet-tip-actions .wallet-tip-send,
+.wallet-tip-actions .wallet-tip-top-up {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  flex: none;
+  min-height: 2.6rem;
+  min-width: 7rem;
+  padding: .55rem .9rem;
+  color: var(--rin-on-accent);
+  background: var(--rin-accent);
+  border-radius: var(--rin-radius-md);
+  border: 0;
+}
+.wallet-tip-actions .wallet-tip-send:disabled { opacity: .55; }
+
+@media (max-width: 380px) {
+  .wallet-tip-gifts { gap: .35rem; }
+  .wallet-tip-gift { font-size: .8rem; padding-block: .6rem; }
+  .wallet-tip-gift img { height: 44px; width: 44px; }
 }

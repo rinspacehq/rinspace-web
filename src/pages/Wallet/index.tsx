@@ -1,23 +1,27 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Helmet } from 'react-helmet-async';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Accordion, AccordionContent, AccordionItem, AccordionTrigger,
   AnimateCircleAlert, AnimateHistory, AnimateHeartHandshake,
-  AnimateLayoutDashboard, AnimateRefresh,
+  AnimateLayoutDashboard, AnimateRefresh, AnimateWallet, AnimateArrowUpRight, AnimateSparkles,
+  AnimateIconButton, AnimateClipboard, AnimateFilter,
+  AnimateTabs, AnimateTabsList, AnimateTabsTrigger, AnimateTabsContent,
+  Popover, PopoverContent, PopoverTrigger,
   AnimateSidebar, AnimateSidebarContent, AnimateSidebarHeader, AnimateSidebarInset,
   AnimateSidebarMenu, AnimateSidebarMenuButton, AnimateSidebarMenuItem,
   AnimateSidebarProvider, AnimateSidebarTrigger, Button,
   Menu, MenuContent, MenuItem, MenuTrigger, useAnimateSidebar,
 } from 'components/ui';
-import { FileDown } from 'lucide-react';
+import { ArrowRight, Check, FileDown } from 'lucide-react';
 import SiteTopbar from '@/components/SiteTopbarShell';
 import { useFeatureTranslation } from '@/i18n/useFeatureTranslation';
 import { requestAuthDialog } from '@/utils/authDialog';
 import { appealWalletCase, cancelWalletRefund, createWalletPaymentSession, createWalletRecharge, exportWalletStatementArchive, exportWalletStatements, loadWalletCases, loadWalletOperation, loadWalletPolicy, loadWalletStatements, loadWalletSummary, requestWalletRefund, statementTypes, WalletCommandError, WalletReadError, type StatementType } from '@/features/wallet/api';
 import { formatFenAsYuan, parseYuanToFen } from '@/features/wallet/amount';
 import { useWalletSession } from '@/features/wallet/useWalletSession';
-import type { WalletBalance, WalletCasePage, WalletCaseSummary, WalletSummary } from '@/features/wallet/response';
+import { walletOperationCompleted, type WalletBalance, type WalletCasePage, type WalletCaseSummary, type WalletSummary } from '@/features/wallet/response';
 import type { WalletTransaction, WalletTransactionArchive, WalletTransactionPage } from '@/features/wallet/statementResponse';
 import type { WalletPublicPolicy } from '@/features/wallet/publicPolicy';
 import WalletConversion from './Conversion';
@@ -29,11 +33,14 @@ type View = typeof views[number];
 type ReadState<T> = { key: string; status: 'loading' } | { key: string; status: 'error'; error: unknown } | { key: string; status: 'ready'; data: T };
 type ArchiveBundleSegment = Readonly<{ cursor: string; archive: WalletTransactionArchive }>;
 
-function WalletTrigger() {
+function WalletTrigger({ mobile = false }: { mobile?: boolean }) {
   const { t } = useFeatureTranslation('wallet');
   const { isMobile, collapsed } = useAnimateSidebar();
+  if (mobile !== isMobile) return null;
   const label = t(isMobile ? 'openNavigation' : collapsed ? 'expandNavigation' : 'collapseNavigation');
-  return <AnimateSidebarTrigger aria-label={label} title={label} />;
+  return <div className="wallet-navigation-trigger">
+    <AnimateSidebarTrigger aria-label={label} title={label} />
+  </div>;
 }
 
 function Balance({ name, unit, value, action }: { name: string; unit: 'ordinary' | 'bound'; value: WalletBalance; action?: ReactNode }) {
@@ -71,6 +78,7 @@ function Overview({ uid }: { uid: string }) {
   if (state.status === 'error') return <ReadFailure error={state.error} retry={() => setRevision(v => v + 1)} />;
   return <section className="wallet-overview">
     <div className="wallet-balances"><Balance name={t('ordinary')} unit="ordinary" value={state.data.ordinary} /><Balance name={t('bound')} unit="bound" value={state.data.bound} action={<Button className="wallet-withdrawal" variant="ghost" disabled>{t('withdrawal')}</Button>} /></div>
+    <RecentTransactions uid={uid} />
   </section>;
 }
 
@@ -124,19 +132,69 @@ function RefundRequest({uid,operationID,maximumFen,onSubmitted}:{uid:string;oper
   return <div className="wallet-refund-request"><Button onClick={()=>setOpen(value=>!value)} disabled={busy}>{t('refundRequest')}</Button>{open?<div className="wallet-refund-form"><label>{t('refundAmount')}<input inputMode="decimal" value={yuan} onChange={event=>setYuan(event.target.value)}/></label><label>{t('refundReason')}<input value={reason} maxLength={1000} onChange={event=>setReason(event.target.value)}/></label><Button onClick={()=>void submit()} disabled={busy||!reason.trim()}>{t('refundSubmit')}</Button></div>:null}{notice?<p role="status">{notice}</p>:null}</div>;
 }
 
-function Receipt({operationID}:{operationID:string}) {
-  const {t}=useFeatureTranslation('wallet');
-  const [open,setOpen]=useState(false);
-  const [state,setState]=useState<ReadState<WalletTransaction>|null>(null);
-  const controller=useRef<AbortController|null>(null);useEffect(()=>()=>controller.current?.abort(),[]);
-  const toggle=(value:string)=>{const nextOpen=value==='receipt';setOpen(nextOpen);if(!nextOpen||state)return;controller.current=new AbortController();const key=operationID;setState({key,status:'loading'});void loadWalletOperation(operationID,controller.current.signal).then(data=>setState({key,status:'ready',data})).catch((error:unknown)=>setState({key,status:'error',error}));};
-  const receipt=state?.status==='ready'?state.data:null;
-  return <Accordion className="wallet-receipt" type="single" collapsible value={open?'receipt':''} onValueChange={toggle}><AccordionItem value="receipt"><AccordionTrigger>{t(open?'receiptClose':'receiptOpen')}</AccordionTrigger><AccordionContent><div className="wallet-receipt-body">
-    {state?.status==='loading'?<p role="status">{t('loading')}</p>:state?.status==='error'?<p role="alert">{t('receiptFailed')}</p>:receipt?<dl>
-      <div><dt>{t('reference')}</dt><dd><code>{receipt.operation.operation_id}</code></dd></div><div><dt>{t('receiptSequence')}</dt><dd>{receipt.sequence}</dd></div><div><dt>{t('receiptState')}</dt><dd>{t(`states.${receipt.operation.state}`)}</dd></div><div><dt>{t('receiptQuantity')}</dt><dd>{receipt.quantity}</dd></div>
-      {'original_operation_id'in receipt?<div><dt>{t('original')}</dt><dd><code>{receipt.original_operation_id}</code></dd></div>:null}{'content'in receipt?<div><dt>{t('receiptContent')}</dt><dd>{receipt.content.title}</dd></div>:null}
-    </dl>:null}
-  </div></AccordionContent></AccordionItem></Accordion>;
+function Reference({ value }: { value: string }) {
+  const { t } = useTranslation('common');
+  const [status, setStatus] = useState<'copied' | 'copyFailed' | null>(null);
+  useEffect(() => {
+    if (!status) return;
+    const timer = window.setTimeout(() => setStatus(null), 2200);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setStatus('copied');
+    } catch {
+      setStatus('copyFailed');
+    }
+  };
+  return <div className="wallet-reference">
+    <code>{value}</code>
+    <AnimateIconButton label={t('copy')} title={t('copy')} aria-pressed={undefined}
+      icon={status === 'copied' ? <Check size={16} /> : <AnimateClipboard size={16} />}
+      onClick={copy} />
+    <span role="status" className={status === 'copyFailed' ? 'wallet-muted' : 'rin-visually-hidden'}>
+      {status && t(status)}
+    </span>
+  </div>;
+}
+
+function Receipt({ operationID }: { operationID: string }) {
+  const { t } = useFeatureTranslation('wallet');
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState<ReadState<WalletTransaction> | null>(null);
+  const controller = useRef<AbortController | null>(null);
+  useEffect(() => () => controller.current?.abort(), []);
+  const toggle = (value: string) => {
+    const nextOpen = value === 'receipt';
+    setOpen(nextOpen);
+    if (!nextOpen || state?.status === 'ready' || state?.status === 'loading') return;
+    controller.current = new AbortController();
+    const key = operationID;
+    setState({ key, status: 'loading' });
+    void loadWalletOperation(key, controller.current.signal)
+      .then(data => setState({ key, status: 'ready', data }))
+      .catch((error: unknown) => setState({ key, status: 'error', error }));
+  };
+  const receipt = state?.status === 'ready' ? state.data : null;
+  const label = t(open ? 'receiptClose' : 'receiptOpen');
+  return <Accordion className="wallet-receipt" type="single" collapsible value={open ? 'receipt' : ''} onValueChange={toggle}>
+    <AccordionItem value="receipt">
+      <AccordionTrigger aria-label={label} title={label} />
+      <AccordionContent className="wallet-receipt-body">
+        {state?.status === 'loading' ? <p role="status">{t('loading')}</p>
+          : state?.status === 'error' ? <p role="alert">{t('receiptFailed')}</p>
+          : receipt ? <dl>
+            <div><dt>{t('reference')}</dt><dd><Reference value={receipt.operation.operation_id} /></dd></div>
+            <div><dt>{t('receiptSequence')}</dt><dd>{receipt.sequence}</dd></div>
+            <div><dt>{t('receiptState')}</dt><dd>{t(statementStateKey(receipt))}</dd></div>
+            <div><dt>{t('receiptQuantity')}</dt><dd>{receipt.quantity}</dd></div>
+            {'original_operation_id' in receipt && <div><dt>{t('original')}</dt><dd><Reference value={receipt.original_operation_id} /></dd></div>}
+            {'content' in receipt && <div><dt>{t('receiptContent')}</dt><dd>{receipt.content.title}</dd></div>}
+          </dl> : null}
+      </AccordionContent>
+    </AccordionItem>
+  </Accordion>;
 }
 
 function RechargePayment({uid,operationID}:{uid:string;operationID:string}){
@@ -160,9 +218,95 @@ function RefundCancel({uid,operationID,version}:{uid:string;operationID:string;v
   return <div className="wallet-refund-request"><Button onClick={()=>setOpen(value=>!value)} disabled={busy}>{t('refundCancel')}</Button>{open?<div className="wallet-refund-form"><label>{t('refundCancelReason')}<input value={reason} maxLength={1000} onChange={event=>setReason(event.target.value)}/></label><Button onClick={()=>void submit()} disabled={busy||!reason.trim()}>{t('refundCancelSubmit')}</Button></div>:null}{notice?<p role="status">{notice}</p>:null}</div>;
 }
 
-function Statements({ uid }: { uid: string }) {
+function statementStateKey({ operation }: WalletTransaction) {
+  if (operation.kind === 'ai') {
+    if (operation.state === 'RESERVED') return 'aiReserved';
+    if (operation.state === 'RESULT_UNKNOWN') return 'aiUnknown';
+  }
+  return `states.${operation.state}` as const;
+}
+
+const transactionIcons = {
+  received: AnimateHeartHandshake, recharge: AnimateWallet, spend: AnimateArrowUpRight,
+  conversion: AnimateRefresh, refund: AnimateHistory, ai: AnimateSparkles,
+};
+
+function TransactionList({ items, uid, reset }: {
+  items: readonly WalletTransaction[];
+  uid: string;
+  reset?: () => void;
+}) {
   const { t, i18n } = useFeatureTranslation('wallet');
+  const date = new Intl.DateTimeFormat(i18n.resolvedLanguage || 'zh-CN', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Shanghai',
+  });
+  if (!items.length) return <p role="status" className="wallet-notice">{t('empty')}</p>;
+  return <ol className="wallet-transactions">{items.map(item => {
+    const { operation, perspective } = item;
+    const Icon = transactionIcons[perspective];
+    const incoming = perspective === 'recharge' || perspective === 'received';
+    const posted = walletOperationCompleted(operation);
+    const type = t(`types.${perspective}`);
+    return <li key={operation.operation_id} data-perspective={perspective} data-posted={posted}>
+      <span className="wallet-transaction-icon" aria-hidden="true"><Icon animateOnHover size={17} /></span>
+      <div className="wallet-transaction-copy">
+        <h3>{'content' in item ? item.content.title : type}</h3>
+        <div className="wallet-transaction-meta">
+          {'content' in item && <span>{type}</span>}
+          <time dateTime={operation.created_at}>{date.format(new Date(operation.created_at))}</time>
+        </div>
+      </div>
+      <div className="wallet-transaction-value">
+        <strong>{posted && (incoming ? '+' : '−')}{item.quantity} <small>{t(item.unit === 'SG' ? 'ordinary' : 'bound')}</small></strong>
+        {perspective === 'conversion' && <span>→ {item.received_quantity} {t('ordinary')}</span>}
+        <span className="wallet-state">{t(statementStateKey(item))}</span>
+      </div>
+      {reset && <>
+        <Receipt operationID={operation.operation_id} />
+        {perspective === 'recharge' && operation.state === 'PAYABLE' &&
+          <RechargePayment uid={uid} operationID={operation.operation_id} />}
+        {perspective === 'recharge' && operation.state === 'CREDIT_POSTED' && BigInt(item.refundable_fen) > 0n &&
+          <RefundRequest uid={uid} operationID={operation.operation_id} maximumFen={item.refundable_fen} onSubmitted={reset} />}
+        {perspective === 'refund' && operation.state === 'REQUESTED_RESERVED' &&
+          <RefundCancel uid={uid} operationID={operation.operation_id} version={operation.version} />}
+      </>}
+    </li>;
+  })}</ol>;
+}
+
+function RecentTransactions({ uid }: { uid: string }) {
+  const { t } = useFeatureTranslation('wallet');
+  const [revision, setRevision] = useState(0);
+  const key = JSON.stringify([uid, revision]);
+  const [state, setState] = useState<ReadState<WalletTransactionPage>>({ key: '', status: 'loading' });
+  useEffect(() => {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
+    let active = true;
+    void loadWalletStatements('all', '', '', '', controller.signal, 5).then(data => {
+      if (active) setState({ key, status: 'ready', data });
+    }).catch((error: unknown) => {
+      if (active) setState({ key, status: 'error', error });
+    }).finally(() => clearTimeout(timeout));
+    return () => { active = false; clearTimeout(timeout); controller.abort(); };
+  }, [key]);
+  return <section className="wallet-recent" aria-label={t('recent')}>
+    <header>
+      <h2>{t('recent')}</h2>
+      <Link to="/wallet?view=statements">{t('viewAll')} <ArrowRight size={15} aria-hidden="true" /></Link>
+    </header>
+    {state.key !== key || state.status === 'loading' ? <p role="status">{t('loading')}</p>
+      : state.status === 'error' ? <ReadFailure error={state.error} retry={() => setRevision(v => v + 1)} />
+      : <TransactionList uid={uid} items={state.data.items} />}
+  </section>;
+}
+
+function Statements({ uid }: { uid: string }) {
+  const { t } = useFeatureTranslation('wallet');
+  const panelId = useId();
+  const { t: common } = useTranslation('common');
   const [type, setType] = useState<StatementType>('all');
+  const [datesOpen, setDatesOpen] = useState(false);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [cursors, setCursors] = useState<string[]>(['']);
@@ -250,40 +394,81 @@ function Statements({ uid }: { uid: string }) {
     saveDownload('rinspace-wallet-transactions-archive-bundle.json', new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' }));
     setExportNotice(t('exportReady', { count: exported_items }));
   };
-  return <>
+  const changeType = (selected: string) => {
+    const value = statementTypes.find(item => item === selected);
+    if (!value || value === type) return;
+    setType(value);
+    setCursors(['']);
+    clearArchive();
+  };
+  const changeDates = (start: string, end: string) => {
+    setFrom(start);
+    setTo(end);
+    setCursors(['']);
+    clearArchive();
+  };
+  const range = from || to ? (from || '…') + ' – ' + (to || '…') : '';
+  return <AnimateTabs className="wallet-statements" value={type} onValueChange={changeType}>
     <div className="wallet-statement-toolbar">
-      <div className="wallet-filters">
-      <label>{t('filter')}<select aria-label={t('filter')} value={type} onChange={e => { const value = statementTypes.find(item => item === e.target.value); if (value) { setType(value); setCursors(['']); clearArchive(); } }}>{statementTypes.map(value => <option key={value} value={value}>{t(`types.${value}`)}</option>)}</select></label>
-      <label>{t('from')}<input type="date" value={from} onChange={e => { setFrom(e.target.value); setCursors(['']); clearArchive(); }} /></label>
-      <label>{t('to')}<input type="date" value={to} onChange={e => { setTo(e.target.value); setCursors(['']); clearArchive(); }} /></label>
+      <AnimateTabsList className="wallet-types" aria-label={t('filter')}>
+        {statementTypes.map(value =>
+          <AnimateTabsTrigger key={value} id={panelId + value} aria-controls={panelId} value={value}>
+            {t(`types.${value}`)}
+          </AnimateTabsTrigger>)}
+      </AnimateTabsList>
+      <WalletTrigger mobile />
+      <div className="wallet-statement-actions" data-dates={Boolean(from || to)}>
+        <Popover open={datesOpen} onOpenChange={setDatesOpen}>
+          <PopoverTrigger asChild>
+            <Button aria-label={[common('dateRange'), range].filter(Boolean).join(' ')}>
+              {!range && <AnimateFilter size={16} animateOnHover aria-hidden="true" />}
+              {range || common('dateRange')}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" aria-label={common('dateRange')} className="wallet-filters">
+            <label>{t('from')}<input type="date" value={from} onChange={e => changeDates(e.target.value, to)} /></label>
+            <label>{t('to')}<input type="date" value={to} onChange={e => changeDates(from, e.target.value)} /></label>
+            {invalidRange && <span role="alert">{t('invalidRange')}</span>}
+            <Button disabled={!from && !to} onClick={() => changeDates('', '')}>{common('clear')}</Button>
+          </PopoverContent>
+        </Popover>
+        <Menu>
+          <MenuTrigger asChild>
+            <Button className="wallet-export-trigger" disabled={!ready || invalidRange}
+              aria-label={exporting ? t('exporting') : t('export')}>
+              <FileDown size={16} aria-hidden="true" />
+              <span>{exporting ? t('exporting') : t('export')}</span>
+            </Button>
+          </MenuTrigger>
+          <MenuContent align="end" aria-label={t('export')}>
+            <MenuItem onSelect={() => void downloadCurrentPage()} disabled={!ready || invalidRange || Boolean(exporting)}>{t('exportCurrentPage')}</MenuItem>
+            <MenuItem onSelect={() => void downloadArchiveSegment()} disabled={!ready || invalidRange || Boolean(exporting)}>{t('exportArchiveSegment')}</MenuItem>
+            <MenuItem onSelect={downloadArchiveBundle} disabled={archiveSegments.length === 0 || Boolean(exporting)}>{t('exportArchiveBundle')}</MenuItem>
+          </MenuContent>
+        </Menu>
       </div>
-      <Menu><MenuTrigger asChild><Button className="wallet-export-trigger" disabled={!ready || invalidRange}><FileDown size={16} aria-hidden="true" />{exporting ? t('exporting') : t('export')}</Button></MenuTrigger>
-        <MenuContent align="end" aria-label={t('export')}>
-          <MenuItem onSelect={() => void downloadCurrentPage()} disabled={!ready || invalidRange || Boolean(exporting)}>{t('exportCurrentPage')}</MenuItem>
-          <MenuItem onSelect={() => void downloadArchiveSegment()} disabled={!ready || invalidRange || Boolean(exporting)}>{t('exportArchiveSegment')}</MenuItem>
-          <MenuItem onSelect={downloadArchiveBundle} disabled={archiveSegments.length === 0 || Boolean(exporting)}>{t('exportArchiveBundle')}</MenuItem>
-        </MenuContent>
-      </Menu>
     </div>
-    {exportNotice ? <p role="status" className="wallet-export-status">{exportNotice}</p> : null}
-    {invalidRange ? <p role="alert">{t('invalidRange')}</p> : state.key !== key || state.status === 'loading' ? <p role="status">{t('loading')}</p> : state.status === 'error' ? <ReadFailure error={state.error} retry={reset} /> : null}
-    {ready && !invalidRange && <>
-      {ready.items.length === 0 ? <p role="status" className="wallet-notice">{t('empty')}</p> : <ol className="wallet-transactions">{ready.items.map(item => <li key={item.operation.operation_id} data-perspective={item.perspective}>
-        <div className="wallet-transaction-copy"><div className="wallet-transaction-meta"><span>{t(`types.${item.perspective}`)}</span><span className="wallet-state">{t(`states.${item.operation.state}`)}</span></div><h3>{'content' in item ? item.content.title : t(`types.${item.perspective}`)}</h3>
-          <time dateTime={item.operation.created_at}>{new Intl.DateTimeFormat(i18n.resolvedLanguage || 'zh-CN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Shanghai' }).format(new Date(item.operation.created_at))}</time>
-          <Receipt operationID={item.operation.operation_id}/>
-        </div>
-        <div className="wallet-transaction-value"><strong><span aria-hidden="true">{item.perspective === 'recharge' || item.perspective === 'received' ? '+' : '−'}</span>{item.quantity} <small>{t(item.unit === 'SG' ? 'ordinary' : 'bound')}</small></strong>
-          {item.perspective === 'conversion' && <span>→ {item.received_quantity} {t('ordinary')}</span>}
-          {item.perspective==='recharge'&&item.operation.state==='PAYABLE'?<RechargePayment uid={uid} operationID={item.operation.operation_id}/>:null}
-          {item.perspective==='recharge'&&item.operation.state==='CREDIT_POSTED'&&BigInt(item.refundable_fen)>0n?<RefundRequest uid={uid} operationID={item.operation.operation_id} maximumFen={item.refundable_fen} onSubmitted={reset}/>:null}
-          {item.perspective==='refund'&&item.operation.state==='REQUESTED_RESERVED'?<RefundCancel uid={uid} operationID={item.operation.operation_id} version={item.operation.version}/>:null}
-        </div>
-      </li>)}</ol>}
-      <nav className="wallet-pagination" aria-label={t('pagination')}><Button disabled={cursors.length === 1} onClick={() => { clearArchive(); setCursors(values => values.slice(0, -1)); }}>{t('previous')}</Button>
-        <Button disabled={!ready.next_cursor} onClick={() => { const next = ready.next_cursor; if (next) { clearArchive(); setCursors(values => [...values, next]); } }}>{t('next')}</Button></nav>
-    </>}
-  </>;
+    <AnimateTabsContent value={type} id={panelId} aria-labelledby={panelId + type} tabIndex={0}>
+      {exportNotice ? <p role="status" className="wallet-export-status">{exportNotice}</p> : null}
+      {invalidRange ? !datesOpen && <p role="alert">{t('invalidRange')}</p> : state.key !== key || state.status === 'loading' ? <p role="status">{t('loading')}</p> : state.status === 'error' ? <ReadFailure error={state.error} retry={reset} /> : null}
+      {ready && !invalidRange && <>
+        <TransactionList uid={uid} items={ready.items} reset={reset} />
+        {(cursors.length > 1 || ready.next_cursor) && <nav className="wallet-pagination" aria-label={t('pagination')}>
+          <Button disabled={cursors.length === 1} onClick={() => {
+            clearArchive();
+            setCursors(values => values.slice(0, -1));
+          }}>{t('previous')}</Button>
+          <Button disabled={!ready.next_cursor} onClick={() => {
+            const next = ready.next_cursor;
+            if (next) {
+              clearArchive();
+              setCursors(values => [...values, next]);
+            }
+          }}>{t('next')}</Button>
+        </nav>}
+      </>}
+    </AnimateTabsContent>
+  </AnimateTabs>;
 }
 
 function CaseAppeal({uid,item,onUpdated}:{uid:string;item:WalletCaseSummary;onUpdated():void}) {
@@ -309,14 +494,35 @@ export default function WalletPage() {
   const { session, retry } = useWalletSession();
   const [params] = useSearchParams();
   const view: View = views.find(value => value === params.get('view')) || 'overview';
-  const icons = [AnimateLayoutDashboard, AnimateHeartHandshake, AnimateHistory, AnimateRefresh, AnimateCircleAlert];
+  const icons = [AnimateLayoutDashboard, AnimateWallet, AnimateHistory, AnimateRefresh, AnimateCircleAlert];
   return <><Helmet title={t('title')} /><SiteTopbar /><div className="wallet-workspace">
     {!ready ? <p role="status">…</p> : <AnimateSidebarProvider navigationName={t('title')} storageKey="rinspace-wallet-sidebar-open">
-      <AnimateSidebar label={t('navigation')} description={t('navigation')}><AnimateSidebarHeader><span className="wallet-sidebar-mark" aria-hidden="true">SG</span><div><h2>{t('title')}</h2></div></AnimateSidebarHeader>
-        <AnimateSidebarContent><AnimateSidebarMenu>{views.map((value, index) => { const Icon = icons[index]; return <AnimateSidebarMenuItem key={value}><AnimateSidebarMenuButton asChild isActive={view === value} title={t(`views.${value}`)}><Link to={value === 'overview' ? '/wallet' : `/wallet?view=${value}`}><Icon size={18} aria-hidden="true" /><span>{t(`views.${value}`)}</span></Link></AnimateSidebarMenuButton></AnimateSidebarMenuItem>; })}</AnimateSidebarMenu></AnimateSidebarContent>
+      <AnimateSidebar className="wallet-sidebar" label={t('navigation')} description={t('navigation')}>
+        <AnimateSidebarHeader>
+          <span className="wallet-sidebar-title">{t('title')}</span>
+          <WalletTrigger />
+        </AnimateSidebarHeader>
+        <AnimateSidebarContent>
+          <AnimateSidebarMenu>
+            {views.map((value, index) => {
+              const Icon = icons[index];
+              const label = t(`views.${value}`);
+              return <AnimateSidebarMenuItem key={value}>
+                <AnimateSidebarMenuButton asChild isActive={view === value} tooltip={label}>
+                  <Link aria-label={label} to={value === 'overview' ? '/wallet' : `/wallet?view=${value}`}>
+                    <Icon size={18} animateOnHover aria-hidden="true" />
+                    <span>{label}</span>
+                  </Link>
+                </AnimateSidebarMenuButton>
+              </AnimateSidebarMenuItem>;
+            })}
+          </AnimateSidebarMenu>
+        </AnimateSidebarContent>
       </AnimateSidebar>
-      <AnimateSidebarInset><div className="wallet-navigation-trigger"><WalletTrigger /></div><h1 className="rin-visually-hidden">{t(`views.${view}`)}</h1>
-        {session.status === 'loading' ? <p role="status">{t('loading')}</p> : session.status === 'anonymous' ? <ReadFailure error={new WalletReadError('session')} retry={retry} /> : session.status === 'error' ? <ReadFailure error={null} retry={retry} /> : <div key={session.uid}>
+      <AnimateSidebarInset>
+        {(view !== 'statements' || session.status !== 'ready') && <WalletTrigger mobile />}
+        <h1 className="rin-visually-hidden">{t(`views.${view}`)}</h1>
+        {session.status === 'loading' ? <p role="status">{t('loading')}</p> : session.status === 'anonymous' ? <ReadFailure error={new WalletReadError('session')} retry={retry} /> : session.status === 'error' ? <ReadFailure error={null} retry={retry} /> : <div className="wallet-view" key={session.uid}>
           {view === 'overview' ? <Overview uid={session.uid} /> : view === 'statements' ? <Statements uid={session.uid} /> : view === 'conversion' ? <WalletConversion uid={session.uid} /> : view === 'appeals' ? <Appeals uid={session.uid}/> : <Recharge uid={session.uid} returnedOperation={params.get('operation')||''} />}
           <TipForm uid={session.uid} />
         </div>}

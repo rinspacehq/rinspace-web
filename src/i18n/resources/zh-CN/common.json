@@ -1,5 +1,6 @@
 {
   "appName": "芥子环",
+  "copy": "复制", "copied": "已复制", "copyFailed": "复制失败，请手动复制。", "dateRange": "日期", "clear": "清除",
   "loading": "加载中…",
   "pageLoading": "页面加载中",
   "accountRestoring": "正在恢复账户",

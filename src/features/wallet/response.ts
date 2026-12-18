@@ -2,6 +2,7 @@ import { convertBoundShangong, parsePositiveWalletInteger, parseWalletInteger, r
 import { exactFields, objectFields, reasonText, walletUUID } from './validation';
 
 const states = {
+  ai: ['RESERVED', 'RESULT_UNKNOWN', 'COMPLETED', 'FAILED_FINAL', 'EXCEPTION'],
   recharge: ['RESERVED', 'PAYABLE', 'QUERY_UNKNOWN', 'CLOSE_PENDING', 'PAID_CONFIRMED', 'CREDIT_POSTED', 'CLOSED_UNPAID', 'EXCEPTION'],
   refund: ['REQUESTED_RESERVED', 'REJECTED', 'CANCELLED', 'APPROVED_QUEUED', 'SUBMITTED', 'RESULT_UNKNOWN', 'CHANNEL_SUCCEEDED', 'COMPLETED', 'FAILED_FINAL', 'EXCEPTION'],
   tip: ['PENDING', 'COMPLETED', 'REJECTED', 'EXCEPTION'],

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <g transform="translate(32 32) rotate(0) scale(0.95) translate(-32 -32)">
+  <g transform="translate(28 19.65) rotate(-9) scale(0.68) translate(-32 -32)">
+  <path fill="#392754" d="M32 5C48 5 55 16 56 29 57 39 60 47 52 52L53 48Q48 55 39 56H25Q17 56 11 48L12 52C4 47 7 39 8 29 9 16 16 5 32 5Z"/>
+  <path fill="#FFECE0" d="M13 31Q13 13 32 13T51 31V37C51 48 38 55 32 55S13 48 13 37Z"/>
+  <path fill="#644190" d="M13 44C9 34 7 8 30 5 49 3 59 21 51 44L48 31Q44 28 40 19L40 30Q29 29 25 17L25 27Q22 26 21 23L16 31Z"/>
+  <path fill="#956DC2" d="M10 38Q8 20 18 13 13 21 10 38ZM22 14Q29 10 36 12L35 16 31 15 29 17Z"/>
+  <g transform="translate(49 21) scale(0.66)">
+  <path fill="#D89B45" d="M0-10Q1-2 8 0 1 2 0 10-1 2-8 0-1-2 0-10Z"/>
+  </g>
+  <path fill="none" stroke="#F3ACAA" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" d="M17.5 41h3m23 0h3"/>
+  <ellipse fill="#38224E" cx="22" cy="35.8" rx="2.55" ry="3.9"/>
+  <ellipse fill="#FFF7E4" cx="21.5" cy="34.5" rx="0.94" ry="0.94"/>
+  <ellipse fill="#38224E" cx="42" cy="35.8" rx="2.55" ry="3.9"/>
+  <ellipse fill="#FFF7E4" cx="41.5" cy="34.5" rx="0.94" ry="0.94"/>
+  <ellipse fill="#D26081" cx="32" cy="44" rx="2.2" ry="2.8"/>
+  </g>
+  <path fill="#D89B45" d="M15 58 22 47H45L53 58Q35 63 15 58Z"/>
+  <ellipse fill="#4D356F" cx="34" cy="58.5" rx="19.5" ry="3"/>
+  <ellipse fill="#BCA2E2" cx="34" cy="41" rx="17.9" ry="17.9"/>
+  <ellipse fill="#563386" cx="34" cy="41" rx="15.5" ry="15.5"/>
+  <path fill="#7251A8" d="M19 40Q24 31 34 39T49 41C49 60 18 61 19 40Z"/>
+  <path fill="none" stroke="#E7DBFA" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M22 36Q24 32 29 31"/>
+  <g transform="translate(35 43) scale(1.06)">
+  <path fill="#FFDB87" d="M0-10Q1-2 8 0 1 2 0 10-1 2-8 0-1-2 0-10Z"/>
+  </g>
+  <g transform="translate(44 35) scale(0.44)">
+  <path fill="#F7F1FF" d="M0-10Q1-2 8 0 1 2 0 10-1 2-8 0-1-2 0-10Z"/>
+  </g>
+  <ellipse fill="#E7DBFA" cx="25" cy="48" rx="1.25" ry="1.25"/>
+  <ellipse fill="#F9C4AD" cx="16.8" cy="41" rx="3.7" ry="5"/>
+  <ellipse fill="#F9C4AD" cx="51" cy="41" rx="3.7" ry="5"/>
+  <g transform="translate(54 14) scale(0.92)">
+  <path fill="#D89B45" d="M0-10Q1-2 8 0 1 2 0 10-1 2-8 0-1-2 0-10Z"/>
+  </g>
+  <g transform="translate(59 25) scale(0.39)">
+  <path fill="#9A74C9" d="M0-10Q1-2 8 0 1 2 0 10-1 2-8 0-1-2 0-10Z"/>
+  </g>
+  </g>
+</svg>
