@@ -299,6 +299,7 @@ export type FeedItem = {
   id: string;
   revisionId?: string;
   type: ContentType;
+  authoringState?: string;
   publishStatus?: "draft" | "private" | "published" | string;
   repositoryStatus?: "draft" | "private" | "published" | string;
   sourceVisibility?: "open" | "private" | string;
@@ -4207,6 +4208,7 @@ function feedItem(value: unknown): FeedItem | null {
     revisionId:
       typeof value.revisionId === "string" ? value.revisionId : undefined,
     type: value.type,
+    authoringState: optionalString(value.authoringState),
     publishStatus: typeof value.status === "string" ? value.status : undefined,
     repositoryStatus:
       typeof value.repositoryStatus === "string"

@@ -1,5 +1,13 @@
 {
   "title": "Create",
+  "editorEntry": {
+    "login": "Sign in to continue writing.",
+    "failed": "Could not load this work. Try again.",
+    "unavailable": "This work cannot be edited here.",
+    "retry": "Retry",
+    "signIn": "Sign in",
+    "recover": "Recover a previous draft"
+  },
   "actions": {
     "publish": "Publish",
     "saveDraft": "Save draft"

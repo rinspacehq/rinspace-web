@@ -149,15 +149,11 @@ try {
   await row.waitFor({ state: 'visible' });
   const pageStateSelect = row.getByLabel('页面状态');
   const sourceVisibilitySelect = row.getByLabel('源码可见性');
-  const editButton = row.getByRole('button', { name: '编辑' });
+  const editButton = row.getByRole('link', { name: '编辑' });
   assert.equal(await editButton.evaluate((element) => getComputedStyle(element).borderRadius), '2px');
   assert.equal(await pageStateSelect.evaluate((element) => getComputedStyle(element).borderRadius), '2px');
-  await editButton.click();
-  const quickEditDialog = page.getByRole('dialog', { name: '编辑文章' });
-  await quickEditDialog.waitFor();
-  assert.equal(appPathname(new URL(page.url()).pathname), '/creator');
-  await quickEditDialog.getByRole('button', { name: '关闭' }).click();
-  await quickEditDialog.waitFor({ state: 'hidden' });
+  assert.equal(await editButton.getAttribute('href'), '/editor/?mode=managed&owner=a&repository=42');
+  assert.equal(await page.getByRole('dialog', { name: '编辑文章' }).count(), 0);
   const selectPublishingOption = async (locator, value) => {
     const response = page.waitForResponse((candidate) => (
       appPathname(new URL(candidate.url()).pathname) === '/api/content/42'

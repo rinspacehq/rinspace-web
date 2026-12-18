@@ -403,10 +403,6 @@ export function blogEditorKind(post: Pick<FeedItem, 'editor'> & { body?: string 
   return 'rin';
 }
 
-export function blogEditPath(post: Pick<FeedItem, 'id' | 'editor'> & { slug?: string; body?: string }) {
-  const ref = encodeURIComponent(post.slug || post.id);
-  return blogEditorKind(post) === 'markdown' ? `/write/markdown?edit=${ref}` : `/write?edit=${ref}`;
-}
 
 export function bodyFromMarkdownSource(
   markdown: string,

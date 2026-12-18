@@ -1,3 +1,4 @@
+import { openOnlineEditorProject } from '@/utils/onlineEditor';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert } from '@/components/ui/compat';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -463,7 +464,12 @@ function TagWikiPage() {
                 <div className="wiki-entry-actions">
                   <span>{t('tagWiki.read')}</span>
                   {tag.repositoryState === 'active' && (
-                    <Link to={tagEditPath(tag.id, tag.slugName || tagName(tag))}>{t('tagWiki.edit')}</Link>
+                    <>
+                      <button type="button" onClick={() => openOnlineEditorProject('tags', tag.tagId)}>
+                        {t('tagWikiEdit.openInEditor')}
+                      </button>
+                      <Link to={tagEditPath(tag.id, tag.slugName || tagName(tag))}>{t('tagWiki.edit')}</Link>
+                    </>
                   )}
                   <a href={tagWikiGiteaSourcePath(tag)}>{t('tagWiki.source')}</a>
                   <a href={tagWikiGiteaHistoryPath(tag)}>{t('tagWiki.history')}</a>

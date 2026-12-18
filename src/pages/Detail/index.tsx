@@ -82,7 +82,6 @@ import type { LocaleId } from "@/i18n/types";
 import { useFeatureTranslation } from "@/i18n/useFeatureTranslation";
 import { useAnnouncementAccess } from "@/features/announcements/useAnnouncementAccess";
 import {
-  blogEditPath,
   blogEditorKind,
   giteaSourceFilePageUrl,
   markdownBlogHtml,
@@ -96,7 +95,6 @@ import {
 } from "@/utils/blogBody";
 import { removeMatchingArticleDocumentTitle } from "@/utils/articleHtml";
 import { articleGiteaSourcePath } from "@/utils/giteaPaths";
-import { openOnlineEditorProject } from "@/utils/onlineEditor";
 import { prefixInlineSvgIds } from "@/utils/inlineSvgIds";
 import { markdownWithoutMatchingTitle } from "@/utils/markdownTitle";
 import { contentTypeMetaChar } from "@/utils/contentTypeMeta";
@@ -10804,27 +10802,14 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
   const renderBlogHeaderActions = () => {
     if (!post || kind !== "blog") return null;
     if (!canEditBlog) return null;
-    const useOnlineEditor = blogEditorKind(post) !== "markdown";
+    const target = contentEditDestination(post, currentUser?.id);
+    if (!target) return null;
     return (
-      <div
-        className="blog-header-actions"
-        aria-label={t("detail.article.actions")}
-      >
-        {useOnlineEditor ? (
-          <AnimateButton
-            unstyled
-            type="button"
-            onClick={() => openOnlineEditorProject("a", post.id)}
-          >
-            <Icon name="pencil-square" />
-            {t("detail.common.edit")}
-          </AnimateButton>
-        ) : (
-          <Link to={blogEditPath(post)}>
-            <Icon name="pencil-square" />
-            {t("detail.common.edit")}
-          </Link>
-        )}
+      <div className="blog-header-actions" aria-label={t("detail.article.actions")}>
+        <a href={target.href}>
+          <Icon name="pencil-square" />
+          {t("detail.common.edit")}
+        </a>
       </div>
     );
   };
@@ -11346,12 +11331,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
     );
     const bookPdfReaderPath =
       bookAuthorPDF || bookPdfUrl ? publicationReaderPath : undefined;
-    const bookEditRef = encodeURIComponent(post.slug || post.id);
-    const editDestination = contentEditDestination(post);
-    const bookEditPath =
-      editDestination === "book-workspace"
-        ? bookWorkspacePath(post.id)
-        : `/books/${bookEditRef}/edit`;
+    const editDestination = contentEditDestination(post, currentUser?.id);
     if (isBookReadingPage) return null;
     return (
       <header className="book-detail-header">
@@ -11370,7 +11350,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
             className="blog-header-actions"
             aria-label={t("detail.book.actions")}
           >
-            {canEditBook && editDestination === "quick-edit" ? (
+            {canEditBook && editDestination?.kind === "pdf" ? (
               <AnimateButton
                 unstyled
                 type="button"
@@ -11382,22 +11362,17 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
                   {t("detail.common.edit")}
                 </span>
               </AnimateButton>
-            ) : canEditBook ? (
-              <Link
-                to={bookEditPath}
-                aria-label={
-                  editDestination === "book-workspace"
-                    ? t("detail.book.workspace")
-                    : t("detail.common.edit")
-                }
-              >
-                <Icon name="pencil-square" />
-                <span className="detail-action-label">
-                  {editDestination === "book-workspace"
-                    ? t("detail.book.workspace")
-                    : t("detail.common.edit")}
-                </span>
-              </Link>
+            ) : editDestination?.kind === "editor" ? (
+              <>
+                <a href={editDestination.href} aria-label={t("detail.common.edit")}>
+                  <Icon name="pencil-square" />
+                  <span className="detail-action-label">{t("detail.common.edit")}</span>
+                </a>
+                <Link to={bookWorkspacePath(post.id)} aria-label={t("detail.book.workspace")}>
+                  <Icon name="folder2-open" />
+                  <span className="detail-action-label">{t("detail.book.workspace")}</span>
+                </Link>
+              </>
             ) : null}
             {renderRepositoryLikeAction(true)}
             {renderCollectionAction(true, "", {

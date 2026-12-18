@@ -1,27 +1,48 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import LoadingState from '@/components/LoadingState';
+import SiteTopbar from '@/components/SiteTopbarShell';
+import { useFeatureTranslation } from '@/i18n/useFeatureTranslation';
 import { loadContentDetail } from '@/services/domains/article';
 import { getCurrentUser } from '@/services/profile';
-import { navigateToOnlineEditorPath, onlineEditorCreatePath, onlineEditorProjectPath } from '@/utils/onlineEditor';
+import { contentEditDestination } from '@/utils/contentEditDestination';
+import { navigateToOnlineEditorPath, onlineEditorCreatePath } from '@/utils/onlineEditor';
 
-/** Legacy routes remain readable recovery entries; ordinary authoring opens TeXlyre. */
-export default function TexlyreMarkdownEntry({ kind = 'article', contentRef = '', filePath, fallback }: {
-  kind?: 'article' | 'book'; contentRef?: string; filePath?: string; fallback: ReactNode;
-}) {
+type Entry = {
+  kind?: 'article' | 'book';
+  format?: 'markdown' | 'latex' | 'typst';
+  contentRef?: string;
+  filePath?: string;
+  allowPdf?: boolean;
+  fallback: ReactNode;
+};
+
+function safeChapterPath(path: string) {
+  const relative = path.replace(/^\//, '');
+  return relative.endsWith('.md') && !relative.includes('\\') &&
+    !relative.split('/').some(part => !part || part.startsWith('.')) ? relative : null;
+}
+
+// Explicit recovery is the only way to mount an old source editor.
+export default function TexlyreEntry({
+  kind = 'article', format = 'markdown', contentRef = '', filePath, allowPdf, fallback,
+}: Entry) {
+  const { t } = useFeatureTranslation('creation');
   const [params] = useSearchParams();
-  const [legacy, setLegacy] = useState(params.get('legacy') === '1');
-  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [outcome, setOutcome] = useState<'loading' | 'login' | 'failed' | 'unavailable' | 'pdf'>('loading');
   const ref = contentRef || params.get('edit')?.trim() || '';
+  const recovery = params.get('legacy') === '1';
   useEffect(() => {
-    if (legacy) return;
+    if (recovery) return;
     let active = true;
+    setOutcome('loading');
     void (async () => {
       const user = await getCurrentUser();
       if (!active) return;
-      if (!user) { setLegacy(true); return; }
+      if (!user) return setOutcome('login');
       if (!ref) {
-        const url = new URL(onlineEditorCreatePath(kind, 'markdown', true), window.location.origin);
+        const url = new URL(onlineEditorCreatePath(kind, format, format === 'markdown'), window.location.origin);
         const folder = params.get('worksFolderId');
         if (folder) url.searchParams.set('worksFolderId', folder);
         navigateToOnlineEditorPath(url.href);
@@ -29,17 +50,37 @@ export default function TexlyreMarkdownEntry({ kind = 'article', contentRef = ''
       }
       const post = await loadContentDetail(ref);
       if (!active) return;
-      const url = new URL(onlineEditorProjectPath(kind === 'article' ? 'a' : 'b', post.id), window.location.origin);
+      const target = contentEditDestination(post, user.id);
+      if (!target || post.type !== (kind === 'article' ? 'blog' : 'book')) return setOutcome('unavailable');
+      if (target.kind === 'pdf') return setOutcome(allowPdf ? 'pdf' : 'unavailable');
+      const url = new URL(target.href, window.location.origin);
       if (filePath) {
+        const path = safeChapterPath(filePath);
+        if (!path || post.book?.kind !== 'markdown') return setOutcome('unavailable');
         url.searchParams.set('legacySection', filePath);
-        // Existing book paths are passed as paths, never as a different project identity.
-        if (filePath.endsWith('.md') && !filePath.split('/').some(segment => segment === '..' || segment.startsWith('.')))
-          url.searchParams.set('file', `/${filePath.replace(/^\//, '')}`);
+        url.searchParams.set('file', `/${path}`);
       }
       navigateToOnlineEditorPath(url.href);
-    })().catch(() => { if (active) setFailed(true); });
+    })().catch(() => { if (active) setOutcome('failed'); });
     return () => { active = false; };
-  }, [filePath, kind, legacy, params, ref]);
-  if (legacy || failed) return fallback;
-  return <LoadingState />;
+  }, [allowPdf, attempt, filePath, format, kind, params, recovery, ref]);
+  if (recovery || outcome === 'pdf') return fallback;
+  if (outcome === 'loading') return <LoadingState />;
+  const retained = new URLSearchParams(params);
+  retained.set('legacy', '1');
+  return (
+    <>
+      <SiteTopbar />
+      <main className="panel">
+        <p role="alert">{t(`editorEntry.${outcome}`)}</p>
+        {outcome === 'login' && <a className="secondary-link" href="#login">{t('editorEntry.signIn')}</a>}
+        <button className="secondary-button" type="button" onClick={() => setAttempt(n => n + 1)}>
+          {t('editorEntry.retry')}
+        </button>
+        {outcome === 'failed' && !allowPdf && (
+          <a className="secondary-link" href={`?${retained}`}>{t('editorEntry.recover')}</a>
+        )}
+      </main>
+    </>
+  );
 }

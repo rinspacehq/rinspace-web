@@ -8,7 +8,7 @@ import { ensureLocaleNamespaces, i18n } from "@/i18n";
 import { getCurrentUser } from "@/services/profile";
 import { loadRinSdk } from "@/utils/rinWriter";
 
-import WriterPage from "./index";
+import { LegacyWriterPage as WriterPage } from "./index";
 
 const typstFeatureState = vi.hoisted(() => ({ enabled: false }));
 
