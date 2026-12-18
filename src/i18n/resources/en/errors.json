@@ -4,6 +4,12 @@
   "conflict": "The content has changed. Refresh and try again.",
   "notFound": "The requested content does not exist or has been removed.",
   "validationFailed": "Check your input and try again.",
+  "wallet": {
+    "selfTip": "You cannot tip your own work.",
+    "tipDenied": "This account cannot send tips.",
+    "tipLimit": "Daily tip limit reached.",
+    "tipUnavailable": "This work cannot receive tips right now."
+  },
   "authentication": {
     "required": "Please sign in to continue.",
     "otpSendFailed": "The verification code could not be sent.",

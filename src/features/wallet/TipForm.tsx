@@ -9,7 +9,23 @@ import type { WalletTipPreview, WalletOperation } from './response';
 import { GiftLabel, TipGifts, type TipGift } from './TipGifts';
 import './tip.css';
 
-export interface TipTarget { readonly contentType: 'blog' | 'book'; readonly postID: string }
+export interface TipTarget { readonly contentType: 'blog' | 'book'; readonly postID: string; readonly authorUid?: string }
+type TipMessage = 'previewUnavailable' | 'tipUnknown' | 'tipRejected' | 'errors:wallet.tipDenied'
+  | 'errors:wallet.tipLimit' | 'errors:wallet.tipUnavailable' | 'errors:authentication.required' | 'errors:generic';
+
+function previewFailure(error: unknown): TipMessage {
+  if (!(error instanceof WalletCommandError)) return 'errors:generic';
+  switch (error.code) {
+    case 'PERMISSION_DENIED': return 'errors:wallet.tipDenied';
+    case 'UNAUTHENTICATED': return 'errors:authentication.required';
+    case 'DAILY_LIMIT': return 'errors:wallet.tipLimit';
+    case 'RECIPIENT_RESTRICTED':
+    case 'CONTENT_UNAVAILABLE': return 'errors:wallet.tipUnavailable';
+    case 'CONFIRMATION_STALE': return 'previewUnavailable';
+    default: return 'errors:generic';
+  }
+}
+
 type PolicyState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; value: WalletPublicPolicy };
 // Authentication/CSRF denial can happen BEFORE a previously committed command
 // is looked up. It must not permit abandoning an unresolved original request.
@@ -27,12 +43,13 @@ export default function TipForm({ uid, target, onCompleted }: { uid: string; tar
   const [preview, setPreview] = useState<WalletTipPreview | null>(null);
   const [pending, setPending] = useState<PendingTip | null>(null);
   const [result, setResult] = useState<WalletOperation | null>(null);
-  const [message, setMessage] = useState<'previewUnavailable' | 'tipUnknown' | 'tipRejected' | null>(null);
+  const [message, setMessage] = useState<TipMessage | null>(null);
   const [storageFailed, setStorageFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const active = useRef(true);
   const controller = useRef<AbortController | null>(null);
+  const ownWork = target?.authorUid === uid;
   const contentType = target?.contentType, postID = target?.postID;
   useEffect(() => {
     active.current = true;
@@ -40,7 +57,7 @@ export default function TipForm({ uid, target, onCompleted }: { uid: string; tar
     return () => { active.current = false; controller.current?.abort(); };
   }, [uid]);
   useEffect(() => {
-    if (!postID) return;
+    if (!postID || ownWork) return;
     let alive = true;
     const request = new AbortController();
     const timeout = window.setTimeout(() => request.abort(), 15000);
@@ -53,10 +70,10 @@ export default function TipForm({ uid, target, onCompleted }: { uid: string; tar
     void loadWalletPolicy(request.signal).then(value => { if (alive) setPolicy({ status: 'ready', value }); })
       .catch(() => { if (alive) setPolicy({ status: 'error' }); });
     return () => { alive = false; clearTimeout(timeout); request.abort(); };
-  }, [uid, postID, contentType, revision]);
+  }, [uid, postID, contentType, ownWork, revision]);
 
   async function showPreview(choice: TipGift) {
-    if (lock.current || pending || storageFailed || !target || policy.status !== 'ready' || !policy.value.tip.enabled) return;
+    if (ownWork || lock.current || pending || storageFailed || !target || policy.status !== 'ready' || !policy.value.tip.enabled) return;
     if (BigInt(choice.quantity) > BigInt(policy.value.tip.single_limit ?? '0')) return;
     if (choice === gift && (checking || (preview && Date.parse(preview.expires_at) > Date.now()))) return;
     controller.current?.abort();
@@ -79,7 +96,7 @@ export default function TipForm({ uid, target, onCompleted }: { uid: string; tar
     } catch (error) {
       if (active.current && controller.current === request) {
         if (error instanceof WalletCommandError && error.code === 'INSUFFICIENT_AVAILABLE') setShortfall(true);
-        else setMessage('previewUnavailable');
+        else setMessage(previewFailure(error));
       }
     } finally {
       clearTimeout(timeout);
@@ -140,6 +157,7 @@ export default function TipForm({ uid, target, onCompleted }: { uid: string; tar
       {message === 'tipRejected' && <Button disabled={busy} onClick={resetRejected}>{t('conversionNewPreview')}</Button>}
     </section>;
     if (!target) return null;
+    if (ownWork) return <p role="status">{t('errors:wallet.selfTip')}</p>;
     if (policy.status === 'loading') return <><TipGifts /><p role="status">{t('loading')}</p></>;
     if (policy.status === 'error') return <section role="alert">
       <p>{t('unavailable')}</p>
