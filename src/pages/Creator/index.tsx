@@ -1,3 +1,4 @@
+import { AsyncState } from '@/components/patterns';
 import {
   AnimateChartSpline,
   AnimateKanban,
@@ -331,7 +332,7 @@ function CreatorPage() {
   };
 
   useNoticeToasts({
-    error, notice,
+    error: user ? error : '', notice,
   });
   useEffect(() => {
     void loadCreator();
@@ -976,7 +977,8 @@ function CreatorPage() {
         <AnimateSidebarInset className="creator-workspace-main">
           <div className="creator-mobile-toolbar"><AnimateSidebarTrigger /></div>
           {loading ? <div className="creator-workspace-loading"><LoadingState variant="compact" /></div> : null}
-          {!loading && !user ? (
+          {!loading && !user && error ? <AsyncState state="error" retry={loadCreator} /> : null}
+          {!loading && !user && !error ? (
             <section className="creator-auth-state">
               <span>{t('auth.required')}</span>
               <Button asChild variant="primary"><Link to="/#login">{t('auth.signIn')}</Link></Button>

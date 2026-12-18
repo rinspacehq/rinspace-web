@@ -1,3 +1,4 @@
+import { AsyncState } from '@/components/patterns';
 import { Icon , useNoticeToasts } from 'components/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
@@ -257,10 +258,11 @@ function MePage() {
   const locale = useResolvedLocale();
   const [data, setData] = useState<MeData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
 
   useNoticeToasts({
-    error,
+    error: data?.user ? error : '',
   });
   useEffect(() => {
     let cancelled = false;
@@ -326,7 +328,7 @@ function MePage() {
     return () => {
       cancelled = true;
     };
-  }, [editProfile, navigate]);
+  }, [editProfile, navigate, attempt]);
 
   const title = useMemo(() => {
     const brandName = tNavigation('brandName');
@@ -346,7 +348,8 @@ function MePage() {
           <LoadingState variant="panel" />
         ) : null}
 
-        {!loading && !user ? (
+        {!loading && !user && error ? <AsyncState state="error" retry={() => setAttempt(value => value + 1)} /> : null}
+        {!loading && !user && !error ? (
           <section className="panel me-empty-panel">
             <div className="section-label">
               <Icon name="person-lock" />

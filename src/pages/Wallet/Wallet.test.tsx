@@ -4,13 +4,13 @@ import axe from 'axe-core';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ensureLocaleNamespaces, i18n } from '@/i18n';
-import { getCurrentAuthUser } from '@/services/phoneAuth';
+import { getCurrentAuthUser, getSessionPresentation } from '@/services/phoneAuth';
 import { appealWalletCase, createWalletPaymentSession, createWalletRecharge, exportWalletStatementArchive, exportWalletStatements, loadWalletCases, loadWalletOperation, loadWalletPolicy, loadWalletStatements, loadWalletSummary, WalletCommandError, WalletReadError } from '@/features/wallet/api';
 import type { WalletSummary } from '@/features/wallet/response';
 import WalletPage from './index';
 
 vi.mock('@/components/SiteTopbarShell', () => ({ default: () => null }));
-vi.mock('@/services/phoneAuth', () => ({ getCurrentAuthUser: vi.fn() }));
+vi.mock('@/services/phoneAuth', () => ({ getCurrentAuthUser: vi.fn(), getSessionPresentation: vi.fn(() => 'anonymous') }));
 vi.mock('@/features/wallet/api', async importOriginal => ({ ...await importOriginal<typeof import('@/features/wallet/api')>(), loadWalletSummary: vi.fn(), loadWalletPolicy:vi.fn(), loadWalletStatements: vi.fn(), exportWalletStatements: vi.fn(), exportWalletStatementArchive: vi.fn(), loadWalletOperation: vi.fn(), loadWalletCases:vi.fn(), appealWalletCase:vi.fn(), createWalletRecharge:vi.fn(),createWalletPaymentSession:vi.fn() }));
 const summary: WalletSummary = {
  ordinary: {total:'9007199254740993',available:'9007199254740993',reserved:'0',restricted:'0'},
@@ -109,6 +109,16 @@ describe('private wallet page', () => {
   await screen.findByText('The payment order expired. Submit a new top-up.');expect(sessionStorage.getItem('rinspace.wallet.recharge-attempt.v1')).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Continue to Alipay'}));
   await waitFor(()=>expect(createWalletRecharge).toHaveBeenCalledTimes(2));expect(vi.mocked(createWalletRecharge).mock.calls[1][1]).not.toBe(vi.mocked(createWalletRecharge).mock.calls[0][1]);
+ });
+ it('offers retry instead of sign-in when identity cannot be confirmed', async () => {
+  vi.mocked(getCurrentAuthUser).mockResolvedValueOnce(null);
+  vi.mocked(getSessionPresentation).mockReturnValueOnce('temporarily_unavailable');
+  mount();
+  await screen.findByText('Wallet temporarily unavailable');
+  expect(screen.queryByText('Sign in to continue')).toBeNull();
+  expect(loadWalletSummary).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Try again'}));
+  await waitFor(()=>expect(loadWalletSummary).toHaveBeenCalled());
  });
  it('requires the existing session and does not request financial data anonymously', async () => {
   vi.mocked(getCurrentAuthUser).mockResolvedValue(null);mount();await screen.findByText('Sign in to continue');expect(loadWalletSummary).not.toHaveBeenCalled();

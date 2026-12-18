@@ -6,6 +6,7 @@ import {
   getAuthAccessToken,
   getAuthDeviceId,
   getCurrentAuthUser,
+  getSessionPresentation,
   getStoredSession,
 } from "./phoneAuth";
 import {
@@ -9612,7 +9613,7 @@ const currentUserInfoCacheLifetimeMs = 30 * 1000;
 let currentUserInfoCache: {
   sessionKey: string;
   expiresAt: number;
-  value: CurrentUserInfo | null;
+  value: CurrentUserInfo;
 } | null = null;
 let currentUserInfoRequest: {
   sessionKey: string;
@@ -9624,16 +9625,17 @@ function currentUserInfoSessionKey(accessToken: string) {
   return JSON.stringify([accessToken, session?.sub, session?.session_epoch, session?.identity_version]);
 }
 
+function profileUnavailable() {
+  return new Error("当前用户资料加载失败。");
+}
+
 export async function loadCurrentUserInfo(refresh = false): Promise<CurrentUserInfo | null> {
-  let accessToken = "";
-  try {
-    accessToken = await getAuthAccessToken();
-  } catch {
-    return null;
+  const accessToken = await getAuthAccessToken();
+  if (getSessionPresentation() === "temporarily_unavailable") {
+    throw profileUnavailable();
   }
-  if (!accessToken && !getStoredSession()) {
-    return null;
-  }
+  const actor = getStoredSession()?.sub;
+  if (!accessToken && !actor) return null;
   const sessionKey = currentUserInfoSessionKey(accessToken);
   if (
     !refresh && currentUserInfoCache?.sessionKey === sessionKey &&
@@ -9645,45 +9647,52 @@ export async function loadCurrentUserInfo(refresh = false): Promise<CurrentUserI
     return currentUserInfoRequest.promise;
   }
 
-  const promise = fetch(answerUserInfoEndpoint, {
-    headers: {
-      ...sessionAuthHeaders(accessToken),
-      Accept: "application/json",
-      "x-device-id": getAuthDeviceId(),
-    },
-  })
-    .then(async (response) => {
-      const payload: unknown = await response.json();
-      if (!response.ok) {
-        const message =
-          isRecord(payload) && typeof payload.message === "string"
-            ? payload.message
-            : "当前用户资料加载失败。";
-        throw new Error(message);
-      }
-      if (payload === null) {
-        currentUserInfoCache = {
-          sessionKey,
-          expiresAt: Date.now() + currentUserInfoCacheLifetimeMs,
-          value: null,
-        };
-        return null;
-      }
-      const parsed = currentUserInfo(payload);
-      if (!parsed) {
-        throw new Error("当前用户资料返回格式异常。");
-      }
-      currentUserInfoCache = {
-        sessionKey,
-        expiresAt: Date.now() + currentUserInfoCacheLifetimeMs,
-        value: parsed,
-      };
-      return parsed;
-    })
-    .finally(() => {
-      if (currentUserInfoRequest?.promise === promise)
-        currentUserInfoRequest = null;
+  const readProfile = async () => {
+    const response = await fetch(answerUserInfoEndpoint, {
+      cache: "no-store",
+      headers: {
+        ...sessionAuthHeaders(accessToken),
+        Accept: "application/json",
+        "x-device-id": getAuthDeviceId(),
+      },
     });
+    const payload: unknown = await response.json();
+    if (!response.ok) {
+      if (isRecord(payload) && typeof payload.message === "string") throw new Error(payload.message);
+      throw profileUnavailable();
+    }
+    return payload;
+  };
+
+  const promise = (async () => {
+    let payload = await readProfile();
+    // This optional endpoint returns 200/null for an expired access cookie.
+    // The global 401 handler never sees that signal. Recheck the HttpOnly
+    // session once, sharing both the refresh and the retry with other readers.
+    if (payload === null && actor && !accessToken) {
+      currentUserInfoCache = null;
+      const session = await forceRefreshAuthSession();
+      if (!session) {
+        const state = getSessionPresentation();
+        if (state === "anonymous" || state === "revoked") return null;
+        throw profileUnavailable();
+      }
+      if (session.sub !== actor) throw profileUnavailable();
+      payload = await readProfile();
+    }
+    const parsed = currentUserInfo(payload);
+    if (!parsed || (actor && (parsed.id !== actor || getStoredSession()?.sub !== actor))) {
+      throw profileUnavailable();
+    }
+    currentUserInfoCache = {
+      sessionKey: currentUserInfoSessionKey(accessToken),
+      expiresAt: Date.now() + currentUserInfoCacheLifetimeMs,
+      value: parsed,
+    };
+    return parsed;
+  })().finally(() => {
+    if (currentUserInfoRequest?.promise === promise) currentUserInfoRequest = null;
+  });
   currentUserInfoRequest = { sessionKey, promise };
   return promise;
 }
