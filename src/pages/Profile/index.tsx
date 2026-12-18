@@ -310,7 +310,12 @@ function defaultCoverUrl() {
 
 function profileWebsiteDetails(value: string) {
   try {
-    const url = new URL(value.trim());
+    const text = value.trim();
+    const explicit = /^https?:\/\//i.test(text);
+    // Historical profiles also store bare domains. Only infer HTTPS for a
+    // hostname, never for a relative URL, user info or an arbitrary scheme.
+    if (!explicit && !/^[^\s:/?#@\\]+\.[^\s:/?#@\\]+(?::\d+)?(?:[/?#]|$)/u.test(text)) return null;
+    const url = new URL(explicit ? text : `https://${text}`);
     if (
       !['http:', 'https:'].includes(url.protocol)
       || url.username

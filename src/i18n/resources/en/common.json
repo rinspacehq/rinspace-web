@@ -1,5 +1,6 @@
 {
   "appName": "Rinspace",
+  "copy": "Copy", "copied": "Copied", "copyFailed": "Copy failed. Copy manually.", "dateRange": "Date range", "clear": "Clear",
   "loading": "Loading…",
   "pageLoading": "Page loading",
   "accountRestoring": "Restoring account",

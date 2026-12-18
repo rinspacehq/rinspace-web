@@ -377,10 +377,38 @@ describe('Profile localization', () => {
     expect(view.queryByText('不应显示的服务端中文元数据')).toBeNull();
   });
   it.each([
+    ['example.org', 'https://example.org/'],
+    [' blog.example.org:8443/about?lang=en ', 'https://blog.example.org:8443/about?lang=en'],
+    ['http://example.org/info', 'http://example.org/info'],
+  ])('displays a profile website with or without a scheme: %s', async (website, href) => {
+    vi.mocked(loadPersonalUserInfo).mockResolvedValueOnce({ ...publicProfile, website });
+    await ensureLocaleNamespaces('zh-CN', ['identity']);
+
+    const view = render(
+      <HelmetProvider>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/users/profile-user']}>
+            <Routes>
+              <Route path="/users/:username" element={<ProfilePage />} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>,
+      </HelmetProvider>,
+    );
+
+    expect(await view.findByText('作者保留姓名')).toBeTruthy();
+    expect(view.container.querySelector('.profile-website-link')?.getAttribute('href')).toBe(href);
+  });
+
+  it.each([
     'javascript:alert(document.domain)',
     'data:text/html,<p>synthetic</p>',
     'https://user:pass@orbit-reader.example/notes',
     'invalid-url',
+    'user@example.org',
+    'javascript:alert(1).example.org',
+    '//example.org',
+    '/local/path',
   ])('does not render unsafe profile website protocols or credentials: %s', async (website) => {
     vi.mocked(loadPersonalUserInfo).mockResolvedValueOnce({ ...publicProfile, website });
     await ensureLocaleNamespaces('zh-CN', ['identity']);

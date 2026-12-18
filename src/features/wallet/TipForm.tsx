@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui';
 import { useFeatureTranslation } from '@/i18n/useFeatureTranslation';
-import { loadWalletPolicy, previewWalletTip, createWalletTip, WalletCommandError } from './api';
-import { parsePositiveWalletInteger } from './amount';
+import { loadWalletPolicy, loadWalletSummary, previewWalletTip, createWalletTip, WalletCommandError } from './api';
 import { readPendingTip, savePendingTip, clearPendingTip, type PendingTip } from './pendingTip';
 import type { WalletPublicPolicy } from './publicPolicy';
 import type { WalletTipPreview, WalletOperation } from './response';
+import { GiftLabel, TipGifts, type TipGift } from './TipGifts';
 import './tip.css';
 
 export interface TipTarget { readonly contentType: 'blog' | 'book'; readonly postID: string }
@@ -16,15 +16,18 @@ type PolicyState = { status: 'loading' } | { status: 'error' } | { status: 'read
 const definiteRejections = new Set(['CONFIRMATION_STALE', 'INSUFFICIENT_AVAILABLE', 'DAILY_LIMIT', 'BALANCE_LIMIT', 'INVALID_AMOUNT', 'RATE_LIMITED', 'CONTENT_UNAVAILABLE', 'RECIPIENT_RESTRICTED']);
 
 // Callers key by UID and content identity. No target means recovery only.
-export default function TipForm({ uid, target, onCompleted }: { uid: string; target?: TipTarget; onCompleted?: () => void }) {
+export default function TipForm({ uid, target, onCompleted }: { uid: string; target?: TipTarget; onCompleted?: (gift: TipGift | null) => void }) {
   const { t } = useFeatureTranslation('wallet');
   const [policy, setPolicy] = useState<PolicyState>({ status: 'loading' });
   const [revision, setRevision] = useState(0);
-  const [quantity, setQuantity] = useState('');
+  const [gift, setGift] = useState<TipGift | null>(null);
+  const [available, setAvailable] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [shortfall, setShortfall] = useState(false);
   const [preview, setPreview] = useState<WalletTipPreview | null>(null);
   const [pending, setPending] = useState<PendingTip | null>(null);
   const [result, setResult] = useState<WalletOperation | null>(null);
-  const [message, setMessage] = useState<'invalidTip' | 'previewUnavailable' | 'tipUnknown' | 'tipRejected' | null>(null);
+  const [message, setMessage] = useState<'previewUnavailable' | 'tipUnknown' | 'tipRejected' | null>(null);
   const [storageFailed, setStorageFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -42,28 +45,51 @@ export default function TipForm({ uid, target, onCompleted }: { uid: string; tar
     const request = new AbortController();
     const timeout = window.setTimeout(() => request.abort(), 15000);
     setPolicy({ status: 'loading' });
+    setAvailable(null);
+    // A failed balance read must not turn an unknown balance into zero.
+    void loadWalletSummary(request.signal).then(summary => {
+      if (alive) setAvailable(summary.ordinary.available);
+    }).catch(() => undefined);
     void loadWalletPolicy(request.signal).then(value => { if (alive) setPolicy({ status: 'ready', value }); })
       .catch(() => { if (alive) setPolicy({ status: 'error' }); });
     return () => { alive = false; clearTimeout(timeout); request.abort(); };
   }, [uid, postID, contentType, revision]);
 
-  async function showPreview() {
+  async function showPreview(choice: TipGift) {
     if (lock.current || pending || storageFailed || !target || policy.status !== 'ready' || !policy.value.tip.enabled) return;
-    try {
-      const value = parsePositiveWalletInteger(quantity);
-      if (!policy.value.tip.single_limit || value > BigInt(policy.value.tip.single_limit)) throw new Error('Amount exceeds limit');
-    } catch { setMessage('invalidTip'); return; }
-    lock.current = true; setBusy(true); setMessage(null); setResult(null);
-    const request = new AbortController(); controller.current = request;
+    if (BigInt(choice.quantity) > BigInt(policy.value.tip.single_limit ?? '0')) return;
+    if (choice === gift && (checking || (preview && Date.parse(preview.expires_at) > Date.now()))) return;
+    controller.current?.abort();
+    setGift(choice);
+    setShortfall(false);
+    setMessage(null);
+    setPreview(null);
+    const request = new AbortController();
+    controller.current = request;
+    if (available !== null && BigInt(choice.quantity) > BigInt(available)) {
+      setChecking(false);
+      return;
+    }
+    setChecking(true);
     const timeout = window.setTimeout(() => request.abort(), 15000);
     try {
-      const value = await previewWalletTip(uid, crypto.randomUUID(), target.contentType, target.postID, quantity, request.signal);
-      if (active.current) setPreview(value);
-    } catch { if (active.current) setMessage('previewUnavailable'); }
-    finally { clearTimeout(timeout); lock.current = false; if (active.current) setBusy(false); }
+      const value = await previewWalletTip(uid, crypto.randomUUID(), target.contentType, target.postID, choice.quantity, request.signal);
+      // A slow preview for a previous choice must never arm the current button.
+      if (active.current && controller.current === request) setPreview(value);
+    } catch (error) {
+      if (active.current && controller.current === request) {
+        if (error instanceof WalletCommandError && error.code === 'INSUFFICIENT_AVAILABLE') setShortfall(true);
+        else setMessage('previewUnavailable');
+      }
+    } finally {
+      clearTimeout(timeout);
+      if (active.current && controller.current === request) setChecking(false);
+    }
   }
+
   async function submit(original?: PendingTip) {
-    if (lock.current || storageFailed || (!original && !preview)) return;
+    if (lock.current || storageFailed) return;
+    if (!original && (pending || checking || !preview || gift?.quantity !== preview.quantity)) return;
     if (!original && preview && Date.parse(preview.expires_at) <= Date.now()) { setPreview(null); setMessage('previewUnavailable'); return; }
     let identity: PendingTip;
     try {
@@ -79,33 +105,71 @@ export default function TipForm({ uid, target, onCompleted }: { uid: string; tar
       const value = await createWalletTip(uid, identity.key, identity.preview, request.signal);
       if (!active.current) return;
       clearPendingTip(uid, identity);
-      setResult(value); setPending(null); setPreview(null); setQuantity('');
-	  onCompleted?.();
+      setResult(value); setPending(null); setPreview(null);
+      onCompleted?.(gift);
     } catch (error: unknown) {
       if (active.current) setMessage(error instanceof WalletCommandError && definiteRejections.has(error.code) ? 'tipRejected' : 'tipUnknown');
     } finally { clearTimeout(timeout); lock.current = false; if (active.current) setBusy(false); }
   }
   function resetRejected() {
     if (message !== 'tipRejected' || !pending || busy) return;
-    try { clearPendingTip(uid, pending); setPending(null); setPreview(null); setMessage(null); setRevision(v => v + 1); }
+    try { clearPendingTip(uid, pending); setPending(null); setGift(null); setShortfall(false); setPreview(null); setMessage(null); setRevision(v => v + 1); }
     catch { setStorageFailed(true); }
   }
   if (!target && !pending && !result && !storageFailed) return null;
-  return <section className="wallet-tip-form">
-    {storageFailed ? <p role="alert">{t('conversionStorageError')}</p> : <>
-      {result && <section role="status"><h2>{t('tipCompleted')}</h2><code>{result.operation_id}</code><Link to="/wallet?view=statements">{t('views.statements')}</Link></section>}
-      {message && <p role="alert">{t(message)}</p>}
-      {pending ? <section><h2>{t('tipPending')}</h2><p>{t('tipPendingHelp')}</p><code>{pending.key}</code>
-        <Button disabled={busy} onClick={() => void submit(pending)}>{t(busy ? 'conversionSubmitting' : 'conversionRetryOriginal')}</Button>
-        {message === 'tipRejected' && <Button disabled={busy} onClick={resetRejected}>{t('conversionNewPreview')}</Button>}
-      </section> : !target || result ? null : policy.status === 'loading' ? <p role="status">{t('loading')}</p> : policy.status === 'error' ? <section role="alert"><p>{t('unavailable')}</p><Button onClick={() => setRevision(v => v + 1)}>{t('retry')}</Button></section> : !policy.value.tip.enabled ? <p>{t('notOpen')}</p> : preview ? <section>
-        <h2>{t('tipConfirm')}</h2><p>{preview.content.title}</p><p>{t('tipRecipient', { name: preview.recipient.display_name })}</p><strong>{preview.quantity} {t('ordinary')}</strong>
-        <p>{t('tipRule')}</p><div className="wallet-tip-actions"><Button disabled={busy} onClick={() => void submit()}>{t('tipConfirm')}</Button>
-          <Button disabled={busy} onClick={() => { setPreview(null); setMessage(null); }}>{t('conversionEdit')}</Button></div>
-      </section> : <form onSubmit={event => { event.preventDefault(); void showPreview(); }}>
-        <label>{t('tipQuantity')}<input inputMode="numeric" autoComplete="off" maxLength={19} value={quantity} disabled={busy} onChange={event => { setQuantity(event.target.value); setMessage(null); }} /></label>
-        <p>{t('tipMaximum', { quantity: policy.value.tip.single_limit })}</p><Button type="submit" disabled={busy}>{t('tipPreview')}</Button>
-      </form>}
-    </>}
+  const selection = gift && <div className="wallet-tip-selection">
+    <GiftLabel gift={gift} />
+    <strong>{gift.quantity} {t('ordinary')}</strong>
+  </div>;
+
+  function renderContent() {
+    if (storageFailed) return <p role="alert">{t('conversionStorageError')}</p>;
+    if (result) return <section role="status">
+      <h2>{t('tipCompleted')}</h2>
+      {selection}
+      <code>{result.operation_id}</code>
+      <Link to="/wallet?view=statements">{t('views.statements')}</Link>
+    </section>;
+    if (pending && !(busy && preview)) return <section>
+      <h2>{t('tipPending')}</h2>
+      <p>{t('tipPendingHelp')}</p>
+      <code>{pending.key}</code>
+      <Button disabled={busy} onClick={() => void submit(pending)}>
+        {t(busy ? 'conversionSubmitting' : 'conversionRetryOriginal')}
+      </Button>
+      {message === 'tipRejected' && <Button disabled={busy} onClick={resetRejected}>{t('conversionNewPreview')}</Button>}
+    </section>;
+    if (!target) return null;
+    if (policy.status === 'loading') return <><TipGifts /><p role="status">{t('loading')}</p></>;
+    if (policy.status === 'error') return <section role="alert">
+      <p>{t('unavailable')}</p>
+      <Button onClick={() => setRevision(v => v + 1)}>{t('retry')}</Button>
+    </section>;
+    if (!policy.value.tip.enabled) return <p>{t('notOpen')}</p>;
+    const insufficient = shortfall || (gift && available !== null && BigInt(gift.quantity) > BigInt(available));
+    return <>
+      <TipGifts limit={policy.value.tip.single_limit} selected={gift} select={busy ? undefined : showPreview} />
+      <div className="wallet-tip-context" role="status">
+        {insufficient ? t('tipShort') : preview ? <>
+          <span title={preview.recipient.display_name}>{t('tipRecipient', { name: preview.recipient.display_name })}</span>
+          <span title={preview.content.title}>{preview.content.title}</span>
+        </> : t('tipRule')}
+      </div>
+      <div className="wallet-tip-actions">
+        <span>{t('tipAvailable')} <b>{available ?? '—'}</b> {t('ordinary')}</span>
+        {insufficient && policy.value.recharge.enabled
+          ? <Link className="wallet-tip-top-up" to="/wallet?view=recharge">{t('views.recharge')}</Link>
+          : <Button className="wallet-tip-send" disabled={busy || checking || !preview || !!insufficient}
+              onClick={() => void submit()}>
+              {busy ? t('conversionSubmitting') : t('tipSend')}
+              {!busy && gift && ` · ${gift.quantity} ${t('ordinary')}`}
+            </Button>}
+      </div>
+    </>;
+  }
+
+  return <section className="wallet-tip-form" aria-busy={busy || checking}>
+    {message && <p role="alert">{t(message)}</p>}
+    {renderContent()}
   </section>;
 }

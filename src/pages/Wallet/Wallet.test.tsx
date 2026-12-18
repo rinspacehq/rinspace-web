@@ -32,6 +32,33 @@ beforeEach(async () => {
 afterEach(()=>{cleanup();vi.restoreAllMocks();});
 const mount = (path='/wallet') => render(<MemoryRouter initialEntries={[path]}><WalletPage /></MemoryRouter>);
 describe('private wallet page', () => {
+ it('shows five recent records at most and distinguishes pending AI charges from posted spending', async () => {
+  const operation = {
+   operation_id: '651f24ee-c74a-4020-8c36-9732e84d5d84', kind: 'ai' as const,
+   version: '1', created_at: '2026-09-20T08:00:00Z',
+  };
+  const charge = { perspective: 'ai' as const, unit: 'SG' as const };
+  vi.mocked(loadWalletStatements).mockResolvedValue({ watermark: '2', items: [
+   { ...charge, sequence: '2', quantity: '17', operation: { ...operation, state: 'RESULT_UNKNOWN' } },
+   { ...charge, sequence: '1', quantity: '42', operation: { ...operation, operation_id: '651f24ee-c74a-4020-8c36-9732e84d5d81', state: 'COMPLETED' } },
+  ] });
+  mount();
+  const pending = await screen.findByText('Charge unconfirmed');
+  expect(pending.closest('li')?.textContent).not.toContain('−17');
+  expect(screen.getByText('Completed').closest('li')?.textContent).toContain('−42');
+  expect(loadWalletStatements).toHaveBeenCalledWith('all', '', '', '', expect.any(AbortSignal), 5);
+  expect(screen.getByRole('link', { name: 'View all' }).getAttribute('href')).toBe('/wallet?view=statements');
+  expect(screen.queryByText('View receipt')).toBeNull();
+ });
+ it('keeps the balance visible and retries just the recent list after a read error', async () => {
+  vi.mocked(loadWalletStatements).mockRejectedValueOnce(new Error('offline'));
+  mount();
+  const retry = await screen.findByRole('button', { name: 'Try again' });
+  expect(screen.getAllByText('9007199254740993')).toHaveLength(2);
+  fireEvent.click(retry);
+  await waitFor(() => expect(loadWalletStatements).toHaveBeenCalledTimes(2));
+  expect(loadWalletSummary).toHaveBeenCalledTimes(1);
+ });
  it('has no serious axe violations in the overview reader path', async () => {
   mount();
   expect(await screen.findAllByText('9007199254740993')).toHaveLength(2);
@@ -101,12 +128,22 @@ describe('private wallet page', () => {
  });
  it('filters statements, distinguishes empty results and never converts tips to CNY', async () => {
   mount('/wallet?view=statements');await screen.findByText('No transactions in this range.');
-  fireEvent.change(screen.getByLabelText('Transaction type'),{target:{value:'received'}});
+  const all = screen.getByRole('tab',{name:'All'});
+  all.focus();
+  fireEvent.keyDown(all,{key:'End'});
+  expect(screen.getByRole('tab',{name:'AI usage',selected:true})).toBe(document.activeElement);
+  await waitFor(()=>expect(loadWalletStatements).toHaveBeenLastCalledWith('ai','','','',expect.any(AbortSignal)));
+  fireEvent.click(screen.getByRole('tab',{name:'Tips received'}));
   await waitFor(()=>expect(loadWalletStatements).toHaveBeenLastCalledWith('received','','','',expect.any(AbortSignal)));
   expect(screen.queryByText(/CNY/)).toBeNull();
+  await userEvent.click(screen.getByRole('button',{name:'Date range'}));
   fireEvent.change(screen.getByLabelText('Start date'),{target:{value:'2026-09-21'}});
   fireEvent.change(screen.getByLabelText('End date'),{target:{value:'2026-09-20'}});
- await screen.findByText('The start date cannot be after the end date.');
+  await screen.findByText('The start date cannot be after the end date.');
+  await userEvent.click(screen.getByRole('button',{name:'Clear'}));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Next'})).toBeNull();
+  await waitFor(()=>expect(loadWalletStatements).toHaveBeenLastCalledWith('received','','','',expect.any(AbortSignal)));
  });
  it('does not offer another refund when the recharge has no refundable source left', async () => {
   const recharge={sequence:'2',operation:{operation_id:'12345678-1234-4234-8234-123456789abc',kind:'recharge' as const,state:'CREDIT_POSTED' as const,version:'2',created_at:'2026-09-20T08:00:00Z'},perspective:'recharge' as const,unit:'SG' as const,quantity:'100',amount_fen:'1000',refundable_fen:'0'};
@@ -172,6 +209,14 @@ describe('private wallet page', () => {
   vi.mocked(loadWalletStatements).mockResolvedValue({items:[receipt],watermark:'4'});vi.mocked(loadWalletOperation).mockResolvedValue(receipt);
   mount('/wallet?view=statements');const open=await screen.findByRole('button',{name:'View receipt'});expect(loadWalletOperation).not.toHaveBeenCalled();fireEvent.click(open);
   expect(await screen.findByText('Account sequence')).toBeTruthy();expect(screen.getByText('4')).toBeTruthy();expect(loadWalletOperation).toHaveBeenCalledWith(receipt.operation.operation_id,expect.any(AbortSignal));
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Copy' }));
+  expect(await navigator.clipboard.readText()).toBe(receipt.operation.operation_id);
+  expect(screen.getByText('Copied')).toBeTruthy();
+  vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('Permission denied'));
+  await user.click(screen.getByRole('button', { name: 'Copy' }));
+  expect(await screen.findByText('Copy failed. Copy manually.')).toBeTruthy();
+  expect(screen.queryByText('Copied')).toBeNull();
  });
  it('shows only restricted Shangong and submits a versioned appeal',async()=>{
   const caseID='12345678-1234-4234-8234-123456789abc';vi.mocked(loadWalletCases).mockResolvedValue({items:[{case_id:caseID,state:'UNDER_REVIEW',version:'3',ordinary_restricted:'7',bound_restricted:'11',created_at:'2026-09-20T08:00:00Z'}]});

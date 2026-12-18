@@ -18,6 +18,24 @@ describe('shared statement response contracts', () => {
 describe('statement pages', () => {
   const items = fixtures.cases.slice(0, 5).map((fixture) => parseWalletTransaction(fixture.value));
   const page = { items, watermark: '5', next_cursor: 'synthetic_cursor_123456' };
+  const ai = {
+    sequence: '6', perspective: 'ai', unit: 'SG', quantity: '7',
+    operation: { ...items[0].operation, operation_id: '651f24ee-c74a-4020-8c36-9732e84d5d84', kind: 'ai', state: 'COMPLETED' },
+  };
+  it.each(['RESERVED', 'RESULT_UNKNOWN', 'COMPLETED', 'FAILED_FINAL', 'EXCEPTION'])(
+    'preserves a mixed statement containing an AI charge in state %s', state => {
+      const first = { ...ai, operation: { ...ai.operation, state } };
+      const mixed = { items: [first, ...items], watermark: '6' };
+      expect(parseWalletTransactionPage(mixed)).toEqual(mixed);
+    },
+  );
+  it('rejects invalid AI charges and unrelated fields', () => {
+    for (const changed of [
+      { unit: 'SG_BOUND' }, { quantity: '0' }, { amount_fen: '7' }, { content: {} },
+      { operation: { ...ai.operation, kind: 'tip' } },
+      { operation: { ...ai.operation, state: 'PAYABLE' } },
+    ]) expect(() => parseWalletTransaction({ ...ai, ...changed })).toThrow();
+  });
   it('preserves descending records and freezes nested data', () => {
     const result = parseWalletTransactionPage(page);
     expect(result).toEqual(page);

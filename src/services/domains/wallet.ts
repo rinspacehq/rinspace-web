@@ -123,7 +123,7 @@ export async function appealWalletCase(uid:string,key:string,caseID:string,versi
   try{const response=await fetch(`${publicEnv.publicBasePath||''}/api/wallet/v1/cases/${encodeURIComponent(caseID)}/appeals`,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:{Accept:'application/json','Content-Type':'application/json','X-Rinspace-CSRF':csrf,'Idempotency-Key':key},body});const value:unknown=await response.json();if(!response.ok)throw new WalletCommandError(parseWalletProblem(value,response.status).error.code);if(response.status!==200&&response.status!==201)throw new WalletCommandError('RESULT_UNKNOWN');const result=parseWalletAppealResult(value);if(result.case_id!==caseID||BigInt(result.version)<=BigInt(version))throw new WalletCommandError('RESULT_UNKNOWN');return result;}
   catch(error:unknown){if(error instanceof WalletCommandError)throw error;throw new WalletCommandError('RESULT_UNKNOWN');}
 }
-export const statementTypes = ['all', 'recharge', 'spend', 'received', 'conversion', 'refund'] as const;
+export const statementTypes = ['all', 'recharge', 'spend', 'received', 'conversion', 'refund', 'ai'] as const;
 export type StatementType = typeof statementTypes[number];
 function statementParams(type: StatementType, from: string, to: string, cursor: string, limit = '20') {
   const params = new URLSearchParams({ type, limit });
@@ -132,8 +132,8 @@ function statementParams(type: StatementType, from: string, to: string, cursor: 
   if (cursor) params.set('cursor', cursor);
   return params;
 }
-export async function loadWalletStatements(type: StatementType, from: string, to: string, cursor: string, signal: AbortSignal) {
-  const params = statementParams(type, from, to, cursor);
+export async function loadWalletStatements(type: StatementType, from: string, to: string, cursor: string, signal: AbortSignal, limit: 5 | 20 = 20) {
+  const params = statementParams(type, from, to, cursor, String(limit));
   return parseWalletTransactionPage(await read(`transactions?${params}`, signal));
 }
 export async function exportWalletStatements(type: StatementType, from: string, to: string, cursor: string, signal: AbortSignal) {

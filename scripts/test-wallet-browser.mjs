@@ -93,14 +93,14 @@ try {
   await exportButton.click();await page.getByRole('menuitem',{name:locale==='en'?'Download current page':'下载当前页',exact:true}).click();
   await waitUntil(()=>exportQueries.length===2,'wallet statement export did not request the current cursor page');
   assert(exportQueries[1].includes('cursor=synthetic_cursor_12345678'));
-  await page.getByLabel(locale==='en'?'Transaction type':'记录类型',{exact:true}).selectOption('received');await page.getByText('Synthetic original book',{exact:true}).waitFor();
+  await page.getByRole('tab',{name:locale==='en'?'Tips received':'获赏',exact:true}).click();await page.getByText('Synthetic original book',{exact:true}).waitFor();
   assert.equal(await page.locator('.wallet-transactions').innerText().then(t=>/CNY|人民币|￥|¥/.test(t)),false);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.goto(`${base}/wallet?view=appeals`);await page.getByText(locale==='en'?'Under review':'复核中',{exact:true}).waitFor();
   assert.equal(await page.locator('.wallet-cases').innerText().then(t=>/CNY|人民币|￥|¥|alipay|支付宝/i.test(t)),false);
   await page.getByRole('button',{name:locale==='en'?'Appeal':'申诉',exact:true}).click();await page.getByRole('textbox',{name:locale==='en'?'Reason':'申诉理由',exact:true}).fill(locale==='en'?'Please review':'申请复核');await page.getByRole('button',{name:locale==='en'?'Submit appeal':'提交申诉',exact:true}).click();await page.getByText(locale==='en'?'Appeal submitted.':'申诉已提交。',{exact:true}).waitFor();assert.equal(appealRequests,1);
   await page.screenshot({path:`/tmp/wallet-${locale}-${width}.png`,fullPage:true});
-  await page.goto(`${base}/wallet?view=statements`);await page.getByText('Synthetic original book',{exact:true}).waitFor();unavailable=true;await page.getByLabel(locale==='en'?'Transaction type':'记录类型',{exact:true}).selectOption('received');await page.getByRole('alert').waitFor();assert.equal(await page.locator('.wallet-transactions').count(),0);
+  await page.goto(`${base}/wallet?view=statements`);await page.getByText('Synthetic original book',{exact:true}).waitFor();unavailable=true;await page.getByRole('tab',{name:locale==='en'?'Tips received':'获赏',exact:true}).click();await page.getByRole('alert').waitFor();assert.equal(await page.locator('.wallet-transactions').count(),0);
   anonymous=true;await page.reload();await page.getByRole('heading',{name:locale==='en'?'Sign in to continue':'请先登录',exact:true}).waitFor();assert.equal(await page.locator('.wallet-amount').count(),0);
   assert.deepEqual(errors,[]);console.log(JSON.stringify({locale,width,result:'PASS',checks:['exact balance','keyboard sidebar','focus return','filter','next page','current page export','archive segment export','no CNY tips','no overflow','error not empty','anonymous','no page errors']}));
   await context.close();

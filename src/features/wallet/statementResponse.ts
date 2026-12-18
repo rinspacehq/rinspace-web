@@ -7,6 +7,7 @@ type Content = Readonly<{ content_type: 'blog' | 'book'; post_id: string; title:
 interface Base { readonly sequence: string; readonly quantity: string }
 /** Quantity describes the order; a pending order has not necessarily posted. */
 export type WalletTransaction = Base & (
+  | Readonly<{ operation: Operation<'ai'>; perspective: 'ai'; unit: 'SG' }>
   | Readonly<{ operation: Operation<'recharge'>; perspective: 'recharge'; unit: 'SG'; amount_fen: string; refundable_fen: string }>
   | Readonly<{ operation: Operation<'tip'>; perspective: 'spend'; unit: 'SG'; content: Content }>
   | Readonly<{ operation: Operation<'tip'>; perspective: 'received'; unit: 'SG_BOUND'; content: Content }>
@@ -35,6 +36,10 @@ export function parseWalletTransaction(raw: unknown): WalletTransaction {
   const quantity = parsePositiveWalletInteger(r.quantity);
   const common = { sequence, quantity: quantity.toString() };
   switch (r.perspective) {
+    case 'ai':
+      exactFields(raw, base);
+      if (operation.kind !== 'ai' || r.unit !== 'SG') throw new TypeError('Invalid AI charge');
+      return Object.freeze({ ...common, operation, perspective: 'ai', unit: 'SG' });
     case 'recharge':
     case 'refund': {
       exactFields(raw, [...base, 'amount_fen', ...(r.perspective === 'refund' ? ['original_operation_id'] : ['refundable_fen'])]);
