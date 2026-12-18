@@ -10902,7 +10902,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
             showLabel: !compact,
           })}
           <TipButton
-            target={{ contentType: "blog", postID: String(post.id) }}
+            target={{ contentType: "blog", postID: String(post.id), authorUid: post.authorUid }}
             showLabel={!compact}
           />
           <AnimateButton
@@ -11380,7 +11380,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
             })}
             {editableBookWorkspaceKind(book?.kind) ? (
               <TipButton
-                target={{ contentType: "book", postID: String(post.id) }}
+                target={{ contentType: "book", postID: String(post.id), authorUid: post.authorUid }}
               />
             ) : null}
             <AnimateButton

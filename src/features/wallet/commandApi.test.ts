@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { authHeaders, getCurrentAuthUser } from '@/services/phoneAuth';
+import { authHeaders, forceRefreshAuthSession, getCurrentAuthUser } from '@/services/phoneAuth';
 import { cancelWalletRefund, createWalletConversion, createWalletPaymentSession, createWalletRecharge, createWalletTip, previewWalletTip, requestWalletRefund, WalletCommandError } from './api';
-vi.mock('@/services/phoneAuth', () => ({ authHeaders: vi.fn(), getCurrentAuthUser: vi.fn() }));
+vi.mock('@/services/phoneAuth', () => ({ authHeaders: vi.fn(), forceRefreshAuthSession: vi.fn(), getCurrentAuthUser: vi.fn() }));
 const id = '12345678-1234-4234-8234-123456789abc';
 beforeEach(() => { vi.mocked(getCurrentAuthUser).mockResolvedValue({ id: 'user-a' }); vi.mocked(authHeaders).mockReturnValue({ 'X-Rinspace-CSRF': 'synthetic-csrf', Authorization: 'DO-NOT-FORWARD' }); });
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
@@ -16,6 +16,37 @@ it('blocks a changed account and treats lost or invalid success responses as unr
   await expect(createWalletConversion('user-a', id, id, new AbortController().signal)).rejects.toEqual(new WalletCommandError('RESULT_UNKNOWN'));
 });
 const tipPreview = { preview_id: id, expires_at: '2099-01-01T00:00:00Z', content: { content_type: 'book', post_id: '42', title: 'Original book' }, recipient: { uid: 'author', display_name: 'Author' }, quantity: '7', policy_version: '2', eligibility_version: '1' };
+const forbidden = () => new Response(JSON.stringify({
+  error: { code: 'PERMISSION_DENIED', message_key: 'wallet.errors.permission_denied', retryable: false },
+}), { status: 403 });
+it('retries a denied preview once with its original key after same-account CSRF rotation', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(forbidden()).mockResolvedValueOnce(new Response(JSON.stringify(tipPreview), { status: 201 }));
+  vi.stubGlobal('fetch', fetcher);
+  vi.mocked(forceRefreshAuthSession).mockImplementationOnce(async () => {
+    vi.mocked(authHeaders).mockReturnValue({ 'X-Rinspace-CSRF': 'rotated' });
+    return { sub: 'user-a', access_token: '', refresh_token: '', managed: true };
+  });
+  await expect(previewWalletTip('user-a', id, 'book', '42', '7', new AbortController().signal)).resolves.toEqual(tipPreview);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(fetcher.mock.calls[1][1].headers).toMatchObject({ 'Idempotency-Key': id, 'X-Rinspace-CSRF': 'rotated' });
+});
+it.each(['user-a', 'user-b'])('does not replay an unchanged denial or switch accounts (%s)', async sub => {
+  const fetcher = vi.fn().mockResolvedValueOnce(forbidden());
+  vi.stubGlobal('fetch', fetcher);
+  vi.mocked(forceRefreshAuthSession).mockImplementationOnce(async () => {
+    if (sub === 'user-b') vi.mocked(authHeaders).mockReturnValue({ 'X-Rinspace-CSRF': 'other' });
+    return { sub, access_token: '', refresh_token: '', managed: true };
+  });
+  await expect(previewWalletTip('user-a', id, 'book', '42', '7', new AbortController().signal)).rejects.toEqual(new WalletCommandError('PERMISSION_DENIED'));
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+it('never refreshes or replays a denied payment', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(forbidden());
+  vi.stubGlobal('fetch', fetcher);
+  await expect(createWalletTip('user-a', id, id, new AbortController().signal)).rejects.toEqual(new WalletCommandError('PERMISSION_DENIED'));
+  expect(forceRefreshAuthSession).not.toHaveBeenCalled();
+  expect(fetcher).toHaveBeenCalledOnce();
+});
 it('binds the tip preview to the requested work and quantity without accepting a client recipient', async () => {
   const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify(tipPreview), { status: 201 })); vi.stubGlobal('fetch', fetcher);
   await expect(previewWalletTip('user-a', id, 'book', '42', '7', new AbortController().signal)).resolves.toEqual(tipPreview);

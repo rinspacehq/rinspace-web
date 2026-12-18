@@ -32,6 +32,28 @@ async function confirm() {
   await giftButton('Send · 10 Shangong');
 }
 describe('tip confirmation and original-request recovery', () => {
+  it.each(['blog', 'book'] as const)('identifies the author before offering gifts on their own %s', async contentType => {
+    mount('author', { contentType, postID: '42', authorUid: 'author' });
+    await screen.findByText('You cannot tip your own work.');
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(loadWalletSummary).not.toHaveBeenCalled();
+    expect(loadWalletPolicy).not.toHaveBeenCalled();
+    expect(previewWalletTip).not.toHaveBeenCalled();
+    expect(createWalletTip).not.toHaveBeenCalled();
+  });
+  it.each([
+    ['PERMISSION_DENIED', 'This account cannot send tips.'],
+    ['CONTENT_UNAVAILABLE', 'This work cannot receive tips right now.'],
+    ['DAILY_LIMIT', 'Daily tip limit reached.'],
+    ['RESULT_UNKNOWN', 'The action could not be completed. Try again shortly.'],
+  ])('does not report %s as an expired preview', async (code, message) => {
+    vi.mocked(previewWalletTip).mockRejectedValueOnce(new WalletCommandError(code));
+    mount();
+    fireEvent.click(await giftButton());
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
+    expect(createWalletTip).not.toHaveBeenCalled();
+    await confirm();
+  });
   it('confirms the server work, author and integer quantity without yuan or identity forms', async () => {
     mount(); await confirm(); expect(createWalletTip).not.toHaveBeenCalled();
     expect(screen.getByText(preview.content.title)).toBeTruthy(); expect(screen.getByText('To Author from server')).toBeTruthy(); expect(screen.getByText('Wish Lantern')).toBeTruthy();

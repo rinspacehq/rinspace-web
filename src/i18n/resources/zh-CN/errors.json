@@ -4,6 +4,12 @@
   "conflict": "内容已发生变化，请刷新后重试。",
   "notFound": "请求的内容不存在或已被移除。",
   "validationFailed": "请检查输入后重试。",
+  "wallet": {
+    "selfTip": "不能给自己的作品打赏。",
+    "tipDenied": "当前账号无法打赏。",
+    "tipLimit": "已达今日打赏上限。",
+    "tipUnavailable": "这部作品暂时无法接收打赏。"
+  },
   "authentication": {
     "required": "请先登录后继续。",
     "otpSendFailed": "验证码发送失败。",

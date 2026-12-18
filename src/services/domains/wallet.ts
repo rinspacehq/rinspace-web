@@ -4,7 +4,7 @@ import { parseWalletTransaction, parseWalletTransactionArchive, parseWalletTrans
 import { parseWalletPublicPolicy } from '@/features/wallet/publicPolicy';
 import { createWalletRequest } from '@/features/wallet/request';
 import { walletUUID } from '@/features/wallet/validation';
-import { authHeaders, getCurrentAuthUser } from '@/services/phoneAuth';
+import { authHeaders, forceRefreshAuthSession, getCurrentAuthUser } from '@/services/phoneAuth';
 
 export class WalletReadError extends Error {
   constructor(readonly kind: 'session' | 'unavailable' | 'invalid') { super(kind); }
@@ -51,7 +51,7 @@ export class WalletCommandError extends Error {
   constructor(readonly code: string) { super(code); }
 }
 const commandPaths = { 'recharge.create': 'recharges', 'conversion.preview': 'conversion-previews', 'conversion.create': 'conversions', 'tip.preview': 'tip-previews', 'tip.create': 'tips' } as const;
-async function walletCommand(uid: string, key: string, action: keyof typeof commandPaths, raw: unknown, signal: AbortSignal): Promise<unknown> {
+async function walletCommand(uid: string, key: string, action: keyof typeof commandPaths, raw: unknown, signal: AbortSignal, retried = false): Promise<unknown> {
   walletUUID(key);
   const body = JSON.stringify(createWalletRequest(action, raw));
   const user = await getCurrentAuthUser();
@@ -63,7 +63,19 @@ async function walletCommand(uid: string, key: string, action: keyof typeof comm
       headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Rinspace-CSRF': csrf, 'Idempotency-Key': key }, body,
     });
     const value: unknown = await response.json();
-    if (!response.ok) throw new WalletCommandError(parseWalletProblem(value, response.status).error.code);
+    if (!response.ok) {
+      const { code } = parseWalletProblem(value, response.status).error;
+      // Retry only a preview after CSRF rotation, using the same key and
+      // account. Never replay a payment here.
+      if (action === 'tip.preview' && code === 'PERMISSION_DENIED' && !retried && !signal.aborted) {
+        const session = await forceRefreshAuthSession();
+        const renewed = authHeaders()['X-Rinspace-CSRF'];
+        if (session?.sub === uid && renewed && renewed !== csrf && !signal.aborted) {
+          return walletCommand(uid, key, action, raw, signal, true);
+        }
+      }
+      throw new WalletCommandError(code);
+    }
     if (response.status !== 200 && response.status !== 201) throw new WalletCommandError('RESULT_UNKNOWN');
     return value;
   } catch (error: unknown) {
