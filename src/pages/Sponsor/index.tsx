@@ -1,3 +1,4 @@
+import { AsyncState } from '@/components/patterns';
 import { AnimateButton, useNoticeToasts } from 'components/ui';
 import { type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Alert, Button, Container, Form } from '@/components/ui/compat';
@@ -195,7 +196,7 @@ function SponsorPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   useNoticeToasts({
-    userError, submitError,
+    submitError,
   });
   const [order, setOrder] = useState<SponsorOrder | null>(null);
 
@@ -306,7 +307,8 @@ function SponsorPage() {
               </div>
 
               {userLoading ? <LoadingState variant="panel" label="加载赞助表单" /> : null}
-              {!userLoading && !currentUser ? (
+              {!userLoading && userError ? <AsyncState state="error" retry={() => void refreshCurrentUser()} /> : null}
+              {!userLoading && !currentUser && !userError ? (
                 <div className="state-strip">
                   请先登录后再发起赞助。登录后会自动记录你的昵称、头像和境界。
                 </div>

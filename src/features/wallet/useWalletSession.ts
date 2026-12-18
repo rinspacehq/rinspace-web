@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getCurrentAuthUser } from '@/services/phoneAuth';
+import { getCurrentAuthUser, getSessionPresentation } from '@/services/phoneAuth';
 
 type Session = { status: 'loading' } | { status: 'anonymous' } | { status: 'error' } | { status: 'ready'; uid: string };
 export function useWalletSession() {
@@ -11,7 +11,10 @@ export function useWalletSession() {
       const request = ++current;
       setSession({ status: 'loading' });
       void getCurrentAuthUser().then(user => {
-        if (request === current) setSession(user?.id ? { status: 'ready', uid: user.id } : user ? { status: 'error' } : { status: 'anonymous' });
+        if (request !== current) return;
+        if (user?.id) setSession({ status: 'ready', uid: user.id });
+        else if (user || getSessionPresentation() === 'temporarily_unavailable') setSession({ status: 'error' });
+        else setSession({ status: 'anonymous' });
       }).catch(() => { if (request === current) setSession({ status: 'error' }); });
     };
     window.addEventListener('rinspace-session-changed', restore);

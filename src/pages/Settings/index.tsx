@@ -1,3 +1,4 @@
+import { AsyncState } from '@/components/patterns';
 import { useNoticeToasts } from 'components/ui';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Form } from '@/components/ui/compat';
@@ -32,6 +33,7 @@ function SettingsPage() {
   const [colorScheme, setColorScheme] = useState(theme.preference);
   const [loading, setLoading] = useState(true);
   const [savingInterface, setSavingInterface] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -49,7 +51,7 @@ function SettingsPage() {
   }, [syncAccountPreference]);
 
   useNoticeToasts({
-    error, notice,
+    error: currentUser ? error : '', notice,
   });
   useEffect(() => {
     let cancelled = false;
@@ -67,7 +69,7 @@ function SettingsPage() {
     return () => {
       cancelled = true;
     };
-  }, [reload]);
+  }, [reload, attempt]);
 
   const saveInterface = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -106,6 +108,8 @@ function SettingsPage() {
 
         {loading || !ready ? (
           <LoadingState variant="panel" />
+        ) : !currentUser && error ? (
+          <AsyncState state="error" retry={() => setAttempt(value => value + 1)} />
         ) : !currentUser ? (
           <section className="panel settings-login-panel">
             <div className="panel-heading">
