@@ -1,0 +1,9 @@
+.notification-gift {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  margin-inline-start: .35rem;
+  vertical-align: middle;
+  font-weight: 600;
+}
+.notification-gift img { width: 2rem; height: 2rem; }

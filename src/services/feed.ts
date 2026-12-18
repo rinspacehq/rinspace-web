@@ -2643,7 +2643,7 @@ export type NotificationPageInput = {
   page?: number;
   pageSize?: number;
   type?: "inbox" | "system";
-  inboxType?: "all" | "posts" | "follows" | "likes" | "collections";
+  inboxType?: "all" | "posts" | "follows" | "likes" | "collections" | "tips";
 };
 
 export type NotificationPageItem = {
@@ -2664,6 +2664,7 @@ export type NotificationPageItem = {
   rank: number;
   actorKind: "user" | "system";
   notificationAction: string;
+  gift?: string;
   isRead: boolean;
   updateTime: number;
   type: string;
@@ -7844,6 +7845,7 @@ function notificationPageItem(value: unknown): NotificationPageItem | null {
     rank: value.rank,
     actorKind: value.actor_kind === "system" ? "system" : "user",
     notificationAction: value.notification_action,
+    gift: value.notification_action === "wallet_tip_received" && typeof value.gift === "string" ? value.gift : undefined,
     isRead: value.is_read,
     updateTime: value.update_time,
     type: value.type,

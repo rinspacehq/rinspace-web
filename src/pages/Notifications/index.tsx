@@ -5,6 +5,8 @@ import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
 
 import SiteTopbar from '@/components/SiteTopbarShell';
+import { GiftLabel, giftByName } from '@/features/wallet/TipGifts';
+import './gifts.css';
 import AvatarName from '@/components/AvatarName';
 import LoadingState from '@/components/LoadingState';
 import { MathInline } from '@/components/MathText';
@@ -20,7 +22,7 @@ import { contentPath, profilePath, tagReadOrLegacyPath } from '@/utils/routes';
 type NotificationSection = NonNullable<NotificationPageInput['type']>;
 type InboxFilter = NonNullable<NotificationPageInput['inboxType']>;
 
-const inboxFilters: InboxFilter[] = ['all', 'posts', 'follows', 'likes', 'collections'];
+const inboxFilters: InboxFilter[] = ['all', 'posts', 'follows', 'likes', 'collections', 'tips'];
 
 function itemPath(item: NotificationPageItem) {
   if (item.href?.startsWith('/') && !item.href.startsWith('//')) return item.href;
@@ -141,7 +143,7 @@ function actionIcon(value: string): IconName {
     case 'achievement':
       return 'award';
     case 'wallet_tip_received':
-      return 'star';
+      return 'gift';
     case 'wallet_recharge_completed':
     case 'wallet_conversion_completed':
       return 'arrow-left-right';
@@ -266,6 +268,7 @@ function NotificationsPage() {
   const renderNotification = (item: NotificationPageItem) => {
     const reportResolution = isReportResolution(item);
     const actorHref = actorProfilePath(item);
+    const gift = item.notificationAction === 'wallet_tip_received' ? giftByName(item.gift) : undefined;
     const actorAvatar = <AvatarName name={actorName(item)} imageUrl={item.userInfo?.avatar} size="sm" />;
     const objectTitle = item.targetType === 'wallet'
       ? t('notifications.walletTitle')
@@ -292,7 +295,12 @@ function NotificationsPage() {
             <strong>{identityObjectTypeLabel(t, item.objectInfo.objectType || item.targetType)}</strong>
             {!item.isRead ? <i className="notification-unread-dot" aria-label={t('notifications.unreadLabel')} /> : null}
           </div>
-          <p className="notification-summary">{notificationSentence(t, item)}</p>
+          <p className="notification-summary">
+            {gift ? <>
+              {t('notifications.sentences.sentGift', { actor: actorName(item) })}
+              <span className="notification-gift"><GiftLabel gift={gift} /></span>
+            </> : notificationSentence(t, item)}
+          </p>
           {shouldShowNotificationExcerpt(item) ? (
             <blockquote className="notification-excerpt">
               <MathInline text={item.objectInfo.excerpt || ''} />

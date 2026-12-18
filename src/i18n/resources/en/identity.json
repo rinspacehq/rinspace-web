@@ -496,6 +496,7 @@
       "posts": "Content",
       "follows": "Follows",
       "likes": "Likes",
+      "tips": "Gifts",
       "collections": "Saves"
     },
     "markAll": "Mark all read",
@@ -552,6 +553,7 @@
       "reportNoViolation": "The review found no violation.",
       "reportTargetUnavailable": "The related content is no longer available; the report is closed.",
       "reportResolved": "Your report has been resolved.",
+      "sentGift": "{{actor}} sent",
       "walletTip": "{{actor}} tipped your work.",
       "walletRecharge": "Your top-up is available.",
       "walletConversion": "Your Shangong conversion is complete.",
