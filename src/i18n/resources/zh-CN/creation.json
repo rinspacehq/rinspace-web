@@ -397,7 +397,6 @@
       "body": "正文"
     },
     "validation": {
-      "typeMismatch": "当前内容类型与编辑页面不匹配。",
       "signInToPublish": "请先登录后发布。",
       "signInToUploadImage": "请先登录后上传图片。",
       "imageLimit": "最多上传 9 张图片。",
@@ -503,8 +502,6 @@
     "validation": {
       "contentType": "只有 Rin 长文或书籍可以在 Rin 编辑器里继续编辑。",
       "bookMode": "当前是书籍写作模式，不能编辑文章内容。",
-      "articleMode": "当前是文章写作模式，不能编辑书籍内容。",
-      "missingArchive": "这份内容没有保存 TeX 源包，不能用 Rin 编辑器继续编辑。",
       "signInArticle": "请先登录后保存文章。",
       "signInBook": "请先登录后保存书籍。",
       "imageOnly": "请选择图片文件。"
@@ -655,9 +652,6 @@
       "privatePublished": "已保存为私密发布：{{title}}"
     },
     "validation": {
-      "blogOnly": "只有文章可以在 Markdown 编辑器里继续编辑。",
-      "wrongEditor": "这篇文章不是 Markdown 写作方式，请用 LaTeX 编辑器打开。",
-      "missingSource": "这篇文章没有保存 Markdown 源文，不能继续编辑。",
       "imageOnly": "请选择图片文件。",
       "signIn": "请先登录后保存文章。"
     }

@@ -397,7 +397,6 @@
       "body": "Body"
     },
     "validation": {
-      "typeMismatch": "This content type does not match the editor.",
       "signInToPublish": "Sign in to publish.",
       "signInToUploadImage": "Sign in to upload images.",
       "imageLimit": "You can upload up to 9 images.",
@@ -503,8 +502,6 @@
     "validation": {
       "contentType": "Only Rin articles or books can be edited in the Rin editor.",
       "bookMode": "Book-writing mode cannot edit article content.",
-      "articleMode": "Article-writing mode cannot edit book content.",
-      "missingArchive": "This content has no saved TeX source archive and cannot be edited in the Rin editor.",
       "signInArticle": "Sign in before saving the article.",
       "signInBook": "Sign in before saving the book.",
       "imageOnly": "Choose an image file."
@@ -655,9 +652,6 @@
       "privatePublished": "Saved as a private publication: {{title}}"
     },
     "validation": {
-      "blogOnly": "Only articles can be edited in the Markdown editor.",
-      "wrongEditor": "This article was not written with Markdown. Open it in the LaTeX editor.",
-      "missingSource": "This article has no saved Markdown source and cannot be edited.",
       "imageOnly": "Choose an image file.",
       "signIn": "Sign in before saving the article."
     }
