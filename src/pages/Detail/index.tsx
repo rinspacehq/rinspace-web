@@ -66,6 +66,7 @@ import DocumentMetadataController, {
 import MilkdownMarkdownArticle from "@/components/MilkdownMarkdownArticle";
 import MathText, { MathInline } from "@/components/MathText";
 import PublicationProgressPanel from "@/components/PublicationProgressPanel";
+import WorkParticipants from "@/features/work-interactions/WorkParticipants";
 import TipButton from "@/features/wallet/TipButton";
 import RinMilkdownEditor, {
   type RinMilkdownEditorHandle,
@@ -10896,11 +10897,15 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
         aria-label={t("detail.likes.articleLikes")}
       >
         <div className="blog-like-row">
-          {renderRepositoryLikeAction(!compact)}
-          {renderCollectionAction(true, "", {
-            count: displayedCollectionCount,
-            showLabel: !compact,
-          })}
+          <WorkParticipants postID={String(post.id)} kind="like" disabled={collectionBusy}>
+            {renderRepositoryLikeAction(!compact)}
+          </WorkParticipants>
+          <WorkParticipants postID={String(post.id)} kind="collection" disabled={collectionBusy}>
+            {renderCollectionAction(true, "", {
+              count: displayedCollectionCount,
+              showLabel: !compact,
+            })}
+          </WorkParticipants>
           <TipButton
             target={{ contentType: "blog", postID: String(post.id), authorUid: post.authorUid }}
             showLabel={!compact}
@@ -11374,10 +11379,14 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
                 </Link>
               </>
             ) : null}
-            {renderRepositoryLikeAction(true)}
-            {renderCollectionAction(true, "", {
-              count: collectionCount ?? collectionCountHint(post) ?? 0,
-            })}
+            <WorkParticipants postID={String(post.id)} kind="like" disabled={collectionBusy}>
+              {renderRepositoryLikeAction(true)}
+            </WorkParticipants>
+            <WorkParticipants postID={String(post.id)} kind="collection" disabled={collectionBusy}>
+              {renderCollectionAction(true, "", {
+                count: collectionCount ?? collectionCountHint(post) ?? 0,
+              })}
+            </WorkParticipants>
             {editableBookWorkspaceKind(book?.kind) ? (
               <TipButton
                 target={{ contentType: "book", postID: String(post.id), authorUid: post.authorUid }}

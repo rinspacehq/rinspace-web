@@ -1,0 +1,34 @@
+.work-people {
+  z-index: 94;
+  display: flex;
+  flex-direction: column;
+  width: min(14rem, calc(100vw - 24px));
+  max-height: min(22rem, var(--radix-hover-card-content-available-height, 70vh));
+  overflow: hidden;
+  border: 1px solid var(--rin-border);
+  border-radius: var(--rin-radius-md);
+  background: var(--rin-elevated);
+  box-shadow: var(--rin-shadow-floating);
+  color: var(--rin-ink);
+  font: 400 .875rem/1.5 var(--rin-font-interface);
+  transform-origin: var(--radix-hover-card-content-transform-origin);
+}
+.work-people-tip { width: min(20rem, calc(100vw - 24px)); }
+.work-people h3 { flex: none; margin: 0; padding: .8rem 1rem .45rem; font: 600 .8125rem/1.5 var(--rin-font-interface); color: var(--rin-ink-muted); }
+.work-people-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 0 .5rem .5rem; }
+.work-person, .work-person a, .work-person-gifts > span { display: flex; align-items: center; gap: .5rem; }
+.work-person { padding: .375rem .5rem; border-radius: var(--rin-radius-sm); }
+.work-person:hover { background: color-mix(in srgb, var(--rin-ink) 4%, transparent); }
+.work-person a { color: inherit; text-decoration: none; flex: 1; min-width: 0; }
+.work-person a:hover { color: var(--rin-accent); }
+.work-person-label { min-width: 0; line-height: 1.35; }
+.work-person-label small { color: var(--rin-ink-muted); font-size: .75rem; }
+.work-person-label > * { display: block; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.work-person-avatar { display: grid; flex: none; place-items: center; width: 1.875rem; height: 1.875rem; border-radius: 50%; overflow: hidden; background: color-mix(in srgb, var(--rin-accent) 12%, var(--rin-elevated)); color: var(--rin-accent); }
+.work-person-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.work-person-gifts { display: grid; gap: .15rem; font-size: .8125rem; }
+.work-person-gifts > span { gap: .3rem; }
+.work-person-gifts img { width: 2rem; height: 2rem; }
+.work-person-gifts b { margin-left: auto; color: var(--rin-ink-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.work-people-scroll > p, .work-people-scroll > button { margin: 0; padding: .7rem .5rem; color: var(--rin-ink-muted); font-size: .8125rem; }
+.work-people-scroll > button { width: 100%; background: transparent; border: 0; cursor: pointer; color: var(--rin-accent); }

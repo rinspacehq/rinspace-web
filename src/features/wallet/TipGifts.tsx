@@ -13,6 +13,10 @@ const gifts = [
 
 export type TipGift = typeof gifts[number];
 
+export function giftByName(name?: string) {
+  return gifts.find(gift => gift.name === name);
+}
+
 export function GiftLabel({ gift }: { gift: TipGift }) {
   const { resolved } = useTheme();
   const { t } = useFeatureTranslation('wallet');

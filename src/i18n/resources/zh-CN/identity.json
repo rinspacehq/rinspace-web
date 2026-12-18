@@ -496,6 +496,7 @@
       "posts": "内容",
       "follows": "关注",
       "likes": "喜欢",
+      "tips": "获赏",
       "collections": "收藏"
     },
     "markAll": "全部已读",
@@ -552,6 +553,7 @@
       "reportNoViolation": "经核查暂未发现违规。",
       "reportTargetUnavailable": "相关内容已不可用，本次举报已结束。",
       "reportResolved": "你的举报已处理。",
+      "sentGift": "{{actor}} 送出了",
       "walletTip": "{{actor}} 打赏了你的作品。",
       "walletRecharge": "充值已到账。",
       "walletConversion": "善功转换已完成。",

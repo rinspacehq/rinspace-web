@@ -31,6 +31,7 @@ import MePage from './Me';
 import NotificationsPage from './Notifications';
 import ProfileRankPage from './ProfileRank';
 
+vi.mock('@/app/providers/ThemeProvider', () => ({ useTheme: () => ({ resolved: 'light' }) }));
 vi.mock('@/components/SiteTopbarShell', () => ({ default: () => null }));
 vi.mock('@/components/SiteIcpLink', () => ({ default: () => null }));
 vi.mock('@/components/AvatarName', () => ({
@@ -286,6 +287,25 @@ describe('identity auxiliary localization', () => {
     expect(await view.findByText('The content you reported has been handled.')).toBeTruthy();
     expect(view.queryByText('你举报的内容已处理。')).toBeNull();
     expect(view.getByText('作者保留举报对象')).toBeTruthy();
+  });
+
+  it('filters gifts, displays the posted item and links directly to its book', async () => {
+    vi.mocked(loadNotificationPage).mockResolvedValue({
+      count: 1, page: 1, pageSize: 12, items: [{
+        id: 'gift', actorKind: 'user', rank: 0, gift: 'lantern', type: 'wallet_tip_received',
+        userInfo: { id: 'reader', username: 'reader', displayName: 'Reader One' },
+        notificationAction: 'wallet_tip_received', isRead: false, updateTime: 1,
+        targetType: 'book', targetId: '42',
+        objectInfo: { title: 'Sample book', objectId: '42', objectMap: { book: '42' }, objectType: 'book' },
+      }],
+    });
+    await ensureLocaleNamespaces('en', ['identity', 'wallet']);
+    await switchLanguage('en');
+    const view = shell(<NotificationsPage />, '/notifications');
+    fireEvent.click(await view.findByRole('button', { name: 'Gifts' }));
+    expect(await view.findByText('Wish Lantern')).toBeTruthy();
+    expect(view.getByText('Sample book').closest('a')?.pathname).toBe('/books/42');
+    expect(vi.mocked(loadNotificationPage).mock.calls.at(-1)?.[0]?.inboxType).toBe('tips');
   });
 
   it('localizes wallet delivery notifications without exposing server copy or fiat amounts', async () => {
