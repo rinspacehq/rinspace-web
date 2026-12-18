@@ -47,7 +47,9 @@
     "awaitingActivation": "Awaiting activation",
     "sourceVisibility": "Source visibility",
     "visibility": "Visibility",
-    "pageStatus": "Page status"
+    "pageStatus": "Page status",
+    "loadFailed": "Could not load work",
+    "recover": "Recover a previous draft"
   },
   "edit": {
     "title": "Title",

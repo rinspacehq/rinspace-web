@@ -27,7 +27,7 @@ function safeChapterPath(path: string) {
 export default function TexlyreEntry({
   kind = 'article', format = 'markdown', contentRef = '', filePath, allowPdf, fallback,
 }: Entry) {
-  const { t } = useFeatureTranslation('creation');
+  const { t } = useFeatureTranslation('creator');
   const [params] = useSearchParams();
   const [attempt, setAttempt] = useState(0);
   const [outcome, setOutcome] = useState<'loading' | 'login' | 'failed' | 'unavailable' | 'pdf'>('loading');
@@ -72,13 +72,13 @@ export default function TexlyreEntry({
     <>
       <SiteTopbar />
       <main className="panel">
-        <p role="alert">{t(`editorEntry.${outcome}`)}</p>
-        {outcome === 'login' && <a className="secondary-link" href="#login">{t('editorEntry.signIn')}</a>}
+        <p role="alert">{t(outcome === 'login' ? 'auth.required' : outcome === 'failed' ? 'content.loadFailed' : 'content.unavailable')}</p>
+        {outcome === 'login' && <a className="secondary-link" href="#login">{t('auth.signIn')}</a>}
         <button className="secondary-button" type="button" onClick={() => setAttempt(n => n + 1)}>
-          {t('editorEntry.retry')}
+          {t('common.retry')}
         </button>
         {outcome === 'failed' && !allowPdf && (
-          <a className="secondary-link" href={`?${retained}`}>{t('editorEntry.recover')}</a>
+          <a className="secondary-link" href={`?${retained}`}>{t('content.recover')}</a>
         )}
       </main>
     </>
