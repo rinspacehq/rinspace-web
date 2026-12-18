@@ -44,8 +44,7 @@ import { loadCreatorContributions } from '@/services/domains/creator';
 import { loadCurrentUserInfo, loadPersonalQuestionPage } from '@/services/domains/identity';
 import { deleteQuestion, loadQuestionDetail, updateQuestion } from '@/services/domains/question';
 import type { CurrentUserInfo, FeedItem, PersonalQuestionSummary, PostDetail, PublishContentType, QuestionTagInput } from '@/services/contracts';
-import { blogEditPath } from '@/utils/blogBody';
-import { contentEditDestination } from '@/utils/contentEditDestination';
+import { authoringIssue, contentEditDestination } from '@/utils/contentEditDestination';
 import { contentTypeMetaChar } from '@/utils/contentTypeMeta';
 import { bookWorkspacePath, contentPath, legacyTagPath, questionPath } from '@/utils/routes';
 import {
@@ -70,7 +69,7 @@ type CreatorView = 'home' | 'content' | 'analytics';
 type EditingKey = `${CreatorTab}:${string}`;
 
 function isOriginalStyleBook(item: FeedItem) {
-  return item.book?.kind === 'original' || item.book?.kind === 'markdown' || item.book?.kind === 'typst';
+  return item.authoringState === 'ready' || item.book?.kind === 'original' || item.book?.kind === 'markdown' || item.book?.kind === 'typst';
 }
 
 type EditDraft = {
@@ -608,14 +607,15 @@ function CreatorPage() {
     setPendingDelete(null);
   };
 
-  const beginQuickEdit = async (tab: 'blog' | 'book', item: FeedItem) => {
-    const key = itemKey(tab, item.id);
+  const beginPdfEdit = async (item: FeedItem) => {
+    const key = itemKey('book', item.id);
     setBusyKey(key);
     setError('');
     setNotice('');
     try {
       const detail = await loadContentDetail(item.id);
-      setQuickEditPost(detail);
+      if (contentEditDestination(detail, user?.id)?.kind === 'pdf') setQuickEditPost(detail);
+      else setError(t('content.unavailable'));
     } catch (err) {
       setError(localizedErrorMessage(err, 'creator.loadFailed'));
     } finally {
@@ -625,8 +625,7 @@ function CreatorPage() {
 
   const applyQuickEdit = (saved: PostDetail) => {
     const update = (items: FeedItem[]) => items.map((item) => (item.id === saved.id ? saved : item));
-    if (saved.type === 'blog') setBlogs(update);
-    if (saved.type === 'book') setBooks(update);
+    setBooks(update);
     setQuickEditPost(saved);
     setNotice(t('notice.contentSaved'));
   };
@@ -695,10 +694,10 @@ function CreatorPage() {
           const key = itemKey(tab, item.id);
           const editing = editingKey === key;
           const saving = busyKey === key;
-          const awaitingActivation = item.publishStatus === 'repository_pending';
+          const issue = authoringIssue(item);
           const pageState = creatorPageState(item);
           const sourceVisibility = creatorSourceVisibility(item);
-          const editDestination = contentEditDestination(item);
+          const editDestination = contentEditDestination(item, user?.id);
           const timeLabel = creatorFeedTime(item, locale);
           return (
             <article className="creator-row" key={key}>
@@ -706,38 +705,29 @@ function CreatorPage() {
                 <div className="creator-row-meta">
                   <CreatorMetaCategory tab={tab} label={tabLabel(tab)} />
                   <CreatorTagLinks tags={feedTagLinks(item.tags)} label={t('content.tagsLabel')} />
-                  {awaitingActivation ? <span>{t('content.awaitingActivation')}</span> : null}
+                  {issue ? <span>{t(issue === 'activation' ? 'content.awaitingActivation' : `content.${issue}`)}</span> : null}
                   {timeLabel ? <time className="creator-row-time" dateTime={timeLabel.dateTime}>{timeLabel.label}</time> : null}
                 </div>
-                {awaitingActivation
+                {issue
                   ? <strong><MathInline text={item.title} /></strong>
                   : <Link to={feedPath(tab, item)}><MathInline text={item.title} /></Link>}
                 {item.excerpt ? <p><MathInline text={item.excerpt} /></p> : null}
               </div>
               <div className="creator-row-actions">
-                {!awaitingActivation ? (
+                {!issue && (editDestination || (tab !== 'blog' && tab !== 'book')) ? (
                   <>
-                    {tab === 'blog' && editDestination === 'quick-edit' ? (
-                      <Button className="secondary-link" type="button" disabled={saving} onClick={() => void beginQuickEdit('blog', item)}>
+                    {editDestination?.kind === 'editor' ? (
+                      <>
+                        <a className="secondary-link" href={editDestination.href}>{t('common.edit')}</a>
+                        {tab === 'book' ? (
+                          <Link className="secondary-link" to={bookWorkspacePath(item.id)}>{t('content.workspace')}</Link>
+                        ) : null}
+                      </>
+                    ) : editDestination?.kind === 'pdf' ? (
+                      <Button className="secondary-link" type="button" disabled={saving} onClick={() => void beginPdfEdit(item)}>
                         {saving ? t('common.opening') : t('common.edit')}
                       </Button>
-                    ) : tab === 'blog' ? (
-                      <Link className="secondary-link" to={blogEditPath(item)}>
-                        {t('common.edit')}
-                      </Link>
-                    ) : tab === 'book' && editDestination === 'book-workspace' ? (
-                      <Link className="secondary-link" to={bookWorkspacePath(item.id)}>
-                        {t('common.edit')}
-                      </Link>
-                    ) : tab === 'book' && editDestination === 'quick-edit' ? (
-                      <Button className="secondary-link" type="button" disabled={saving} onClick={() => void beginQuickEdit('book', item)}>
-                        {saving ? t('common.opening') : t('common.edit')}
-                      </Button>
-                    ) : tab === 'book' ? (
-                      <Link className="secondary-link" to={`/books/${encodeURIComponent(item.id)}/edit`}>
-                        {t('common.edit')}
-                      </Link>
-                    ) : (
+                    ) : tab === 'blog' || tab === 'book' ? null : (
                       <Button className="secondary-link" type="button" disabled={saving} onClick={() => void beginFeedEdit(tab, item)}>
                         {t('common.edit')}
                       </Button>
@@ -936,7 +926,7 @@ function CreatorPage() {
         open={Boolean(quickEditPost)}
         post={quickEditPost}
         user={user}
-        variant={quickEditPost?.type === 'blog' ? 'article' : 'book'}
+        variant='book'
         onClose={() => setQuickEditPost(null)}
         onSaved={applyQuickEdit}
         onDeleted={quickEditPost?.type === 'book' ? () => {

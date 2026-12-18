@@ -1,5 +1,13 @@
 {
   "title": "创作",
+  "editorEntry": {
+    "login": "登录后继续写作。",
+    "failed": "无法加载作品，请重试。",
+    "unavailable": "当前作品无法在此编辑。",
+    "retry": "重试",
+    "signIn": "登录",
+    "recover": "恢复旧版草稿"
+  },
   "actions": {
     "publish": "发布",
     "saveDraft": "保存草稿"

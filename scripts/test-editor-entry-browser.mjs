@@ -167,7 +167,7 @@ try {
     // Let the fixture's detail/comments/revision requests finish before a
     // full-document navigation, rather than aborting an unrelated GET mid-flight.
     await page.waitForLoadState('networkidle');
-    const edit = page.locator('.blog-header-actions').getByRole('button', { name: /^(编辑|Edit)$/ });
+    const edit = page.locator('.blog-header-actions').getByRole('link', { name: /^(编辑|Edit)$/ });
     await edit.click(); await page.waitForURL(`${base}/editor/?mode=managed&owner=a&repository=941`);
   }
   articleEditor = 'markdown';
@@ -175,13 +175,13 @@ try {
   await page.waitForLoadState('networkidle');
   const markdownEdit = page.locator('.blog-header-actions').getByRole('link', { name: /^(编辑|Edit)$/ });
   await markdownEdit.waitFor();
-  assert.equal(await markdownEdit.getAttribute('href'), '/write/markdown?edit=editor-entry-fixture');
+  assert.equal(await markdownEdit.getAttribute('href'), '/editor/?mode=managed&owner=a&repository=941');
   ownArticle = false; articleEditor = 'rin';
   await page.goto(`${base}/a/941/editor-entry-fixture`);
   await page.waitForLoadState('networkidle');
   await page.getByRole('heading', { name: 'Editor entry fixture', exact: true }).first().waitFor();
-  assert.equal(await page.locator('.blog-header-actions').getByRole('button', { name: /^(编辑|Edit)$/ }).count(), 0);
-  checks.push('LaTeX/Typst detail Edit always opens exact Online project; Markdown and author permissions unchanged');
+  assert.equal(await page.locator('.blog-header-actions').getByRole('link', { name: /^(编辑|Edit)$/ }).count(), 0);
+  checks.push('Only authors see the managed edit link for all three article formats');
   for (const [kind, editor] of [['original', 'rin'], ['typst', 'typst'], ['original', 'typst']]) {
     bookKind = kind; bookEditor = editor;
     await page.goto(`${base}/books/942/workspace`);

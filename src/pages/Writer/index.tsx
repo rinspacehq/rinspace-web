@@ -1,3 +1,4 @@
+import TexlyreEntry from "@/features/publish/TexlyreMarkdownEntry";
 import { Icon, AnimateButton, useToast } from "components/ui";
 import { publicEnv } from "@/app/config/env";
 import {
@@ -813,6 +814,19 @@ function defaultBookProject(
 }
 
 export default function WriterPage() {
+  const [params] = useSearchParams();
+  const route = useParams();
+  return (
+    <TexlyreEntry
+      kind={route.postId || params.get("mode") === "book" ? "book" : "article"}
+      format={params.get("kind") === "typst" ? "typst" : "latex"}
+      contentRef={route.postId}
+      fallback={<LegacyWriterPage />}
+    />
+  );
+}
+
+export function LegacyWriterPage() {
   const { t, i18n: translationI18n } = useFeatureTranslation("creation");
   const locale = resolveLocale(
     translationI18n.resolvedLanguage || translationI18n.language,
@@ -1760,7 +1774,7 @@ export default function WriterPage() {
         });
         const editRef = encodeURIComponent(saved.slug || saved.id);
         navigate(
-          `${isBookWriter ? "/write?mode=book&edit=" : "/write?edit="}${editRef}`,
+          `${isBookWriter ? "/write?legacy=1&mode=book&edit=" : "/write?legacy=1&edit="}${editRef}`,
           {
             replace: true,
           },

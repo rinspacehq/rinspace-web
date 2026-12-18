@@ -1,35 +1,26 @@
-import type { BookMetadata, FeedItem } from '@/services/feed';
-import { blogEditorKind } from '@/utils/blogBody';
+import type { FeedItem } from '@/services/feed';
+import { onlineEditorProjectPath } from './onlineEditor';
 
-export type ContentEditDestination =
-  | 'quick-edit'
-  | 'markdown-article'
-  | 'book-workspace'
-  | 'legacy-book-editor';
+type Work = Pick<FeedItem, 'id' | 'type' | 'authorUid' | 'authorId' | 'publishStatus' | 'authoringState' | 'book'>;
 
-export function contentEditDestination(
-  item: Pick<FeedItem, 'type' | 'editor'> & {
-    body?: string;
-    book?: Pick<BookMetadata, 'kind' | 'pdfUrl'>;
-  },
-): ContentEditDestination {
-  if (item.type === 'blog') {
-    return blogEditorKind(item) === 'markdown'
-      ? 'markdown-article'
-      : 'quick-edit';
-  }
+export function authoringIssue(item: Work) {
+  if (item.authoringState === 'deleting') return 'deleting';
+  if (item.authoringState === 'failed') return 'failed';
+  if (item.authoringState === 'awaiting_activation') return 'activation';
+  if (item.publishStatus === 'repository_pending' || item.authoringState === 'pending') return 'pending';
+  if (item.authoringState && item.authoringState !== 'ready') return 'unavailable';
+  return null;
+}
 
+// The public work ID, never a title, slug or internal Git repository ID.
+export function contentEditDestination(item: Work, actor?: string) {
+  if (!actor || actor !== (item.authorUid || item.authorId) || authoringIssue(item)) return null;
+  if (item.type !== 'blog' && item.type !== 'book') return null;
   if (item.type === 'book') {
-    if (item.book?.pdfUrl) return 'quick-edit';
-    if (
-      item.book?.kind === 'original' ||
-      item.book?.kind === 'markdown' ||
-      item.book?.kind === 'typst'
-    ) {
-      return 'book-workspace';
-    }
-    return 'legacy-book-editor';
+    if (item.book?.kind === 'copyrighted') return null;
+    if (item.book?.pdfUrl) return { kind: 'pdf', href: `/books/${encodeURIComponent(item.id)}/edit` } as const;
+    if (!item.book && item.authoringState !== 'ready') return null;
   }
-
-  return 'quick-edit';
+  if (!/^[1-9]\d*$/.test(item.id)) return null;
+  return { kind: 'editor', href: onlineEditorProjectPath(item.type === 'book' ? 'b' : 'a', item.id) } as const;
 }

@@ -1,3 +1,4 @@
+import { authoringIssue } from '@/utils/contentEditDestination';
 import { Icon, AnimateButton, useNoticeToasts } from 'components/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from '@/components/ui/compat';
@@ -445,7 +446,7 @@ export default function BookWorkspacePage() {
   const profileEditPath = `/books/${editRef}/edit`;
   const canEdit = Boolean(
     post &&
-    post.type === 'book' &&
+    post.type === 'book' && !authoringIssue(post) &&
     (post.book?.kind === 'original' ||
       post.book?.kind === 'markdown' ||
       post.book?.kind === 'typst') &&
@@ -765,17 +766,7 @@ export default function BookWorkspacePage() {
                     {t('bookWorkspace.actions.openRepository')}
                   </AnimateButton>
                 ) : null}
-                {canEdit ? (
-                  <AnimateButton
-                    unstyled
-                    className="primary-workspace-action"
-                    type="button"
-                    onClick={() => setProfileDialogOpen(true)}
-                  >
-                    <Icon name="card-text" />
-                    {t('bookWorkspace.actions.editProfile')}
-                  </AnimateButton>
-                ) : (
+                {!canEdit && (
                   <span className="disabled-action">
                     <Icon name="lock" />
                     {t('bookWorkspace.actions.authorOnly')}
@@ -1043,15 +1034,6 @@ export default function BookWorkspacePage() {
                 )}
                 {canEdit ? (
                   <>
-                    <AnimateButton
-                      unstyled
-                      className="primary-workspace-action"
-                      type="button"
-                      onClick={() => setProfileDialogOpen(true)}
-                    >
-                      <Icon name="card-text" />
-                      {t('bookWorkspace.actions.editProfile')}
-                    </AnimateButton>
                     <AnimateButton unstyled type="button" onClick={() => openGiteaPath('b', post.id)}>
                       <Icon name="git" />
                       {t('bookWorkspace.actions.openRepository')}
@@ -1157,15 +1139,17 @@ export default function BookWorkspacePage() {
                 )}
                 {canEdit ? (
                   <>
-                    <AnimateButton
-                      unstyled
-                      className="primary-workspace-action"
-                      type="button"
-                      onClick={() => setProfileDialogOpen(true)}
-                    >
-                      <Icon name="card-text" />
-                      {t('bookWorkspace.actions.editProfile')}
-                    </AnimateButton>
+                    {post.book.pdfUrl && (
+                      <AnimateButton
+                        unstyled
+                        className="primary-workspace-action"
+                        type="button"
+                        onClick={() => setProfileDialogOpen(true)}
+                      >
+                        <Icon name="card-text" />
+                        {t('bookWorkspace.actions.editProfile')}
+                      </AnimateButton>
+                    )}
                     <AnimateButton unstyled type="button" onClick={() => openGiteaPath('b', post.id)}>
                       <Icon name="git" />
                       {t('bookWorkspace.actions.openRepository')}

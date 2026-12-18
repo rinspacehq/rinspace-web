@@ -9,7 +9,7 @@ import { searchContent } from '@/services/domains/activity';
 import { uploadAnswerFile } from '@/services/domains/publication';
 import { ServiceError } from '@/services/httpClient';
 
-import PublishPage from './index';
+import { PublishForm as PublishPage } from './index';
 
 vi.mock('@/components/SiteTopbarShell', () => ({ default: () => null }));
 vi.mock('@/components/SiteIcpLink', () => ({ default: () => null }));

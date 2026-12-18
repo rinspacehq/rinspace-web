@@ -1,3 +1,4 @@
+import TexlyreEntry from '@/features/publish/TexlyreMarkdownEntry';
 import { Icon, AnimateButton, useNoticeToasts } from 'components/ui';
 import { type ChangeEvent, type FormEvent, useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Form, Spinner } from '@/components/ui/compat';
@@ -115,6 +116,19 @@ function bookProfileIntro(detail: PostDetail) {
 }
 
 export default function PublishPage({ mode }: PublishPageProps) {
+  const { slug } = useParams();
+  const [params] = useSearchParams();
+  const kind = params.get('kind');
+  const form = <PublishForm mode={mode} />;
+  if (mode !== 'book') return form;
+  if (slug) return <TexlyreEntry kind="book" contentRef={slug} allowPdf fallback={form} />;
+  if (kind === 'markdown' || kind === 'latex' || kind === 'typst') {
+    return <TexlyreEntry kind="book" format={kind} fallback={form} />;
+  }
+  return form;
+}
+
+export function PublishForm({ mode }: PublishPageProps) {
   const navigate = useNavigate();
   const { slug: editSlug } = useParams();
   const [searchParams] = useSearchParams();

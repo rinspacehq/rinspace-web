@@ -110,7 +110,7 @@ import type {
   QuestionOperation,
   TagPageItem,
 } from "@/services/contracts";
-import { blogEditPath } from "@/utils/blogBody";
+import { contentEditDestination } from "@/utils/contentEditDestination";
 import { cultivationForRank } from "@/utils/cultivation";
 import {
   contentPath,
@@ -195,8 +195,6 @@ function answerPath(answer: AdminAnswerInfo) {
 }
 
 function contentEditPath(item: FeedItem) {
-  if (item.type === "blog") return blogEditPath(item);
-  if (item.type === "book") return `/books/${encodeURIComponent(item.id)}/edit`;
   if (item.type === "discussion" || item.type === "forum")
     return `/discussions/${encodeURIComponent(item.id)}/edit`;
   if (item.type === "dynamic" || item.type === "status")
@@ -428,10 +426,12 @@ function RowActionMenu({
 }
 
 export function AdminContentManagement({
+  actorUID,
   isAdmin,
   section,
   onSectionChange,
 }: {
+  actorUID?: string;
   isAdmin: boolean;
   section: AdminContentSection;
   onSectionChange(section: AdminContentSection): void;
@@ -1400,6 +1400,8 @@ export function AdminContentManagement({
   );
 
   const renderContentItem = (contentTab: ContentAdminTab, item: FeedItem) => {
+    const work = item.type === "blog" || item.type === "book";
+    const edit = contentEditDestination(item, actorUID);
     const pageState = pageStateForItem(item);
     const sourceVisibility = sourceVisibilityForItem(item);
     const isBusy =
@@ -1455,15 +1457,12 @@ export function AdminContentManagement({
             title: item.title,
           })}
         >
-          {busyKey ? (
-            <span
-              className="admin-row-link-button disabled"
-              aria-disabled="true"
-            >
-              {t("shared.edit")}
-            </span>
+          {work && !edit ? null : busyKey ? (
+            <span className="admin-row-link-button disabled" aria-disabled="true">{t("shared.edit")}</span>
+          ) : edit?.kind === "editor" ? (
+            <a className="admin-row-link-button" href={edit.href}>{t("shared.edit")}</a>
           ) : (
-            <Link className="admin-row-link-button" to={contentEditPath(item)}>
+            <Link className="admin-row-link-button" to={edit?.href || contentEditPath(item)}>
               {t("shared.edit")}
             </Link>
           )}
@@ -2588,6 +2587,7 @@ function AdminPage() {
           ) : null}
           {activeView === "content" ? (
             <AdminContentManagement
+              actorUID={access.actorUID}
               isAdmin={access.isAdmin}
               section={contentSection}
               onSectionChange={selectContentSection}

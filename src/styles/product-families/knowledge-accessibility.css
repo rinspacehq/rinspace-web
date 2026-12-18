@@ -1,4 +1,8 @@
 @layer rin-dark-important {
+  [data-rin-ui="v2"] .detail-blog .blog-article-meta > :is(span:first-of-type, strong) {
+    background-color: transparent !important;
+  }
+
   [data-rin-ui="v2"] .blog-like-row .repository-like-action.active[data-tone="like"],
   [data-rin-ui="v2"] .blog-header-actions .repository-like-action.active[data-tone="like"] {
     border-color: transparent !important;
