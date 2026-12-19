@@ -87,6 +87,7 @@ import {
   updateCultivationPermissions,
 } from "@/services/domains/group";
 import { operateQuestion, reopenQuestion } from "@/services/domains/question";
+import StepUpVerificationDialog from "@/components/StepUpVerificationDialog";
 import { deleteTag, loadTagPage } from "@/services/domains/tag";
 import type {
   AdminAnswerInfo,
@@ -529,6 +530,7 @@ export function AdminContentManagement({
     (rule) => (permissionDrafts[rule.key] ?? rule.minRank) !== rule.minRank,
   );
   useAdminSettingsGuard(tab === "cultivation" && permissionDirty);
+  const [verificationTag, setVerificationTag] = useState<TagPageItem | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingAdminAction | null>(
     null,
   );
@@ -1089,16 +1091,13 @@ export function AdminContentManagement({
     }
   };
 
-  const deleteTagItem = async (tag: TagPageItem) => {
+  const deleteTagItem = async (tag: TagPageItem, proof: string) => {
     const key = `tag-delete-${tag.tagId}`;
     setBusyKey(key);
     setError("");
     setNotice("");
     try {
-      await deleteTag({
-        tagId: tag.tagId,
-        slugName: tag.slugName,
-      });
+      await deleteTag({ tagId: tag.tagId, slugName: tag.slugName }, proof);
       await loadTags();
       setNotice(
         t("content.notices.tagDeleted", {
@@ -1108,6 +1107,7 @@ export function AdminContentManagement({
     } catch (tagError) {
       setError(localizedErrorMessage(tagError, "admin.tagDeleteFailed"));
     } finally {
+      setVerificationTag(null);
       setBusyKey("");
     }
   };
@@ -1122,7 +1122,7 @@ export function AdminContentManagement({
     } else if (action.kind === "answer-delete") {
       await changeAnswerStatus(action.answer, "deleted");
     } else {
-      await deleteTagItem(action.tag);
+      setVerificationTag(action.tag);
     }
     setPendingAction(null);
   };
@@ -1864,6 +1864,20 @@ export function AdminContentManagement({
         <header className="admin-refunds-heading">
           <h1>{t("views.content")}</h1>
         </header>
+        {verificationTag && (
+          <StepUpVerificationDialog
+            key={verificationTag.tagId}
+            show
+            title={t("content.delete.tagDescription", {
+              name: verificationTag.displayName || verificationTag.slugName,
+            })}
+            purpose="tag_delete"
+            target={verificationTag.tagId}
+            busy={Boolean(busyKey)}
+            onCancel={() => setVerificationTag(null)}
+            onVerified={(proof) => deleteTagItem(verificationTag, proof)}
+          />
+        )}
         <ConfirmActionDialog
           show={Boolean(pendingAction)}
           title={pendingActionTitle}
