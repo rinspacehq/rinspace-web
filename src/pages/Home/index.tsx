@@ -37,6 +37,7 @@ import { useResolvedLocale } from '@/i18n/LanguageProvider';
 import { useFeatureTranslation } from '@/i18n/useFeatureTranslation';
 import type { LocaleId } from '@/i18n/types';
 import { emptyHomeFeed, fallbackHomeFeed, loadHomeFeed, loadHomeSidebar, loadKnowledgeGraph, queryReactions, readCachedHomeFeed, updateReaction } from '@/services/domains/activity';
+import WorkParticipants from '@/features/work-interactions/WorkParticipants';
 import { loadBookFeed } from '@/services/domains/book';
 import { followTarget, likePost, recordContentShare, switchCollection } from '@/services/domains/discussion';
 import { loadPersonalCollectionPage, loadPersonalUserInfo } from '@/services/domains/identity';
@@ -2269,6 +2270,12 @@ function HomePage() {
     }
   };
 
+  const previewDisabled = Boolean(commentTarget || bookReviewTarget || collectionDialogItem);
+  const workPreview = (item: FeedItem, kind: 'like' | 'collection' | 'comment' | 'rating') => {
+    if (item.type !== 'blog' && item.type !== 'book') return undefined;
+    return { postID: item.id, kind, disabled: previewDisabled };
+  };
+
   const renderSocialActions = (item: FeedItem) => {
     if (!isSocialTargetType(item.type)) return null;
     const isCollected = item.likeSource === 'repository'
@@ -2288,6 +2295,7 @@ function HomePage() {
         <CardActionButton
           icon={reaction.isActive ? 'heart-fill' : 'heart'}
           label={t('home.actions.like')}
+          preview={workPreview(item, 'like')}
           value={reaction.count}
           active={reaction.isActive}
           toggle
@@ -2298,6 +2306,7 @@ function HomePage() {
         <CardActionButton
           icon={isCollected ? 'bookmark-check' : 'bookmark'}
           label={t('home.actions.save')}
+          preview={workPreview(item, 'collection')}
           value={item.favoriteCount ?? 0}
           active={isCollected}
           toggle
@@ -2307,6 +2316,7 @@ function HomePage() {
         <CardActionButton
           icon="chat-dots"
           label={t('home.actions.comment')}
+          preview={workPreview(item, 'comment')}
           value={item.commentCount ?? 0}
           onClick={() => {
             rememberTrigger();
@@ -2523,13 +2533,16 @@ function HomePage() {
         </div>
         <div className="home-book-footer">
           <div className="stream-metrics home-book-metrics">
-            <span className={metricToneClass(item.type, 'bookScore')}>{scoreMetric}</span>
+            <WorkParticipants kind="rating" postID={item.id} disabled={previewDisabled}>
+              <span className={metricToneClass(item.type, 'bookScore')}>{scoreMetric}</span>
+            </WorkParticipants>
             <span>{readMetric}</span>
           </div>
           <div className="home-book-actions home-card-actions">
             <CardActionButton
               icon={hasRated ? 'star-fill' : 'star'}
               label={t('home.actions.rating')}
+              preview={workPreview(item, 'rating')}
               value={item.bookRating?.reviewCount ?? 0}
               active={hasRated}
               tone="rating"
@@ -2541,6 +2554,7 @@ function HomePage() {
             <CardActionButton
               icon={reaction.isActive ? 'heart-fill' : 'heart'}
               label={t('home.actions.like')}
+              preview={workPreview(item, 'like')}
               value={reaction.count}
               active={reaction.isActive}
               toggle
@@ -2551,6 +2565,7 @@ function HomePage() {
             <CardActionButton
               icon={isCollected ? 'bookmark-check' : 'bookmark'}
               label={t('home.actions.save')}
+              preview={workPreview(item, 'collection')}
               value={item.favoriteCount ?? 0}
               active={isCollected}
               toggle
@@ -2560,6 +2575,7 @@ function HomePage() {
             <CardActionButton
               icon="chat-dots"
               label={t('home.actions.comment')}
+              preview={workPreview(item, 'comment')}
               value={item.commentCount ?? 0}
               onClick={() => {
                 rememberTrigger();

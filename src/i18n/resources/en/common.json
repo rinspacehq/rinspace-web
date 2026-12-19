@@ -3,6 +3,9 @@
   "copy": "Copy", "copied": "Copied", "copyFailed": "Copy failed. Copy manually.", "dateRange": "Date range", "clear": "Clear",
   "loading": "Loading…",
   "participants": {
+    "comment": "Recent comments",
+    "rating": "Book ratings",
+    "points": "{{score}} / 10",
     "like": "Liked by",
     "collection": "Saved by",
     "tip": "Gifts received",

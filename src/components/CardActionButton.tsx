@@ -1,6 +1,8 @@
 import { motion } from 'motion/react';
 import type { ReactNode } from 'react';
 
+import WorkParticipants from '@/features/work-interactions/WorkParticipants';
+import type { InteractionKind } from '@/services/domains/workParticipants';
 import { AnimateButton, Tooltip } from '@/components/ui';
 
 const actionGlyphs = {
@@ -58,6 +60,7 @@ export function CardActionButton({
   onClick,
   buttonRef,
   iconSize,
+  preview,
 }: {
   icon: CardActionIconName;
   label: string;
@@ -69,6 +72,7 @@ export function CardActionButton({
   onClick: () => void;
   buttonRef?: (node: HTMLButtonElement | null) => void;
   iconSize?: string;
+  preview?: { postID: string; kind: InteractionKind; disabled?: boolean };
 }) {
   const accessibleLabel = `${label}，${typeof value === 'string' || typeof value === 'number' ? value : ''}`;
   const button = (
@@ -87,6 +91,7 @@ export function CardActionButton({
       <span className="home-card-action-value">{value}</span>
     </AnimateButton>
   );
+  if (preview) return <WorkParticipants {...preview} disabled={disabled || preview.disabled}>{button}</WorkParticipants>;
   return <Tooltip content={label}>{button}</Tooltip>;
 }
 

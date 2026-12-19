@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ensureLocaleNamespaces, i18n } from '@/i18n';
+import CardActionButton from '@/components/CardActionButton';
 import WorkParticipants from './WorkParticipants';
 
 vi.mock('@/app/providers/ThemeProvider', () => ({ useTheme: () => ({ resolved: 'light' }) }));
@@ -42,4 +43,41 @@ it.each(['like', 'collection'] as const)('retries %s and pages without duplicati
   await waitFor(() => expect(screen.getByText('May')).toBeTruthy());
   expect(screen.getAllByText('Mira')).toHaveLength(1);
   expect(fetcher.mock.calls[2][0]).toContain(`kind=${kind}&offset=12`);
+});
+
+it('previews separate recent comments by one author and keeps the card action clickable', async () => {
+  const fetcher = vi.fn().mockResolvedValue(page([
+    { ...reader, commentId: '92', excerpt: 'A new thought' },
+    { ...reader, commentId: '90', excerpt: '<em>Earlier</em>' },
+  ]));
+  vi.stubGlobal('fetch', fetcher);
+  const click = vi.fn();
+  render(<MemoryRouter><CardActionButton icon="chat-dots" label="Comments" value={2}
+    preview={{ postID: '42', kind: 'comment' }} onClick={click} /></MemoryRouter>);
+  const trigger = screen.getByRole('button', { name: /Comments/ });
+  expect(fetcher).not.toHaveBeenCalled();
+  fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
+  expect(await screen.findByText('A new thought')).toBeTruthy();
+  expect(screen.getByText('<em>Earlier</em>')).toBeTruthy();
+  expect(screen.getAllByText('Mira')).toHaveLength(2);
+  expect(fetcher.mock.calls[0][0]).toContain('/api/content/42/participants?kind=comment&offset=0');
+  fireEvent.click(trigger);
+  expect(click).toHaveBeenCalledOnce();
+});
+
+it('shows the individual rating, rejects out-of-range scores, and links to the reviewer', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(page([{ ...reader, score: 11 }]))
+    .mockResolvedValueOnce(page([{ ...reader, score: 9 }]));
+  vi.stubGlobal('fetch', fetcher);
+  const click = vi.fn();
+  render(<MemoryRouter><CardActionButton icon="star" label="Rate" value={1}
+    preview={{ postID: '89', kind: 'rating' }} onClick={click} /></MemoryRouter>);
+  const trigger = screen.getByRole('button', { name: /Rate/ });
+  fireEvent.focus(trigger);
+  fireEvent.click(await screen.findByText('Could not load. Retry'));
+  expect(await screen.findByText('9 / 10')).toBeTruthy();
+  expect(screen.getByText('Mira').closest('a')?.pathname).toBe('/@mira');
+  expect(fetcher.mock.calls[0][0]).toContain('/api/content/89/participants?kind=rating&offset=0');
+  fireEvent.click(trigger);
+  expect(click).toHaveBeenCalledOnce();
 });

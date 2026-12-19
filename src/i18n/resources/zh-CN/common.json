@@ -3,6 +3,9 @@
   "copy": "复制", "copied": "已复制", "copyFailed": "复制失败，请手动复制。", "dateRange": "日期", "clear": "清除",
   "loading": "加载中…",
   "participants": {
+    "comment": "最新评论",
+    "rating": "书籍评分",
+    "points": "{{score}} 分",
     "like": "喜欢的人",
     "collection": "收藏的人",
     "tip": "送出的礼物",
