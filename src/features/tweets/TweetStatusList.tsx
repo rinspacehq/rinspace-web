@@ -1,4 +1,5 @@
 import { Icon } from "components/ui";
+import type { MouseEvent } from "react";
 import DOMPurify from "dompurify";
 
 import { formatDate, formatNumber } from "@/i18n/format";
@@ -21,6 +22,23 @@ export function mastodonStatusPlainText(content: string) {
   return DOMPurify.sanitize(content, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] }).trim();
 }
 
+// The post lives in the inner world. Follow the timestamp's native permalink
+// without wrapping the author's links or media in another anchor.
+function openTweet(event: MouseEvent<HTMLElement>) {
+  if (event.defaultPrevented || !(event.target instanceof Element)) return;
+  if (event.target.closest("a, button, summary, input, video, audio")) return;
+  if (event.button !== 0 && event.button !== 1) return;
+  const selection = window.getSelection();
+  if (selection && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) return;
+  const link = event.currentTarget.querySelector<HTMLAnchorElement>("header > a");
+  if (!link) return;
+  if (event.button === 1 || event.ctrlKey || event.metaKey || event.shiftKey) {
+    window.open(link.href, "_blank", "noopener,noreferrer");
+  } else {
+    link.click();
+  }
+}
+
 export default function TweetStatusList({
   items,
   locale,
@@ -41,7 +59,7 @@ export default function TweetStatusList({
           ALLOWED_ATTR: ["href", "rel", "class"],
         });
         return (
-          <article className="profile-tweet" key={item.id}>
+          <article className="profile-tweet" key={item.id} onClick={openTweet} onAuxClick={openTweet}>
             <header>
               <a href={href}>
                 <time dateTime={item.createdAt}>

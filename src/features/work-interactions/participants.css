@@ -13,7 +13,7 @@
   font: 400 .875rem/1.5 var(--rin-font-interface);
   transform-origin: var(--radix-hover-card-content-transform-origin);
 }
-.work-people-tip { width: min(20rem, calc(100vw - 24px)); }
+.work-people-tip, .work-people-comment, .work-people-rating { width: min(20rem, calc(100vw - 24px)); }
 .work-people h3 { flex: none; margin: 0; padding: .8rem 1rem .45rem; font: 600 .8125rem/1.5 var(--rin-font-interface); color: var(--rin-ink-muted); }
 .work-people-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 0 .5rem .5rem; }
 .work-person, .work-person a, .work-person-gifts > span { display: flex; align-items: center; gap: .5rem; }
@@ -32,3 +32,18 @@
 .work-person-gifts b { margin-left: auto; color: var(--rin-ink-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 .work-people-scroll > p, .work-people-scroll > button { margin: 0; padding: .7rem .5rem; color: var(--rin-ink-muted); font-size: .8125rem; }
 .work-people-scroll > button { width: 100%; background: transparent; border: 0; cursor: pointer; color: var(--rin-accent); }
+
+.work-people-comment .work-person { display: grid; gap: .2rem; }
+.work-person-comment {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin: 0;
+  padding-inline-start: 2.375rem;
+  color: var(--rin-ink-muted);
+  font-size: .8125rem;
+}
+.work-person-score { flex: none; font-variant-numeric: tabular-nums; font-weight: 500; }
+.work-person-score > span { color: var(--rin-accent); }

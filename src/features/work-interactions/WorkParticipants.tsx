@@ -10,6 +10,11 @@ import './participants.css';
 
 type Props = { postID: string; kind: InteractionKind };
 
+// A single reader can leave more than one comment on a work.
+function rowKey(person: WorkParticipant) {
+  return person.commentId ?? person.handle;
+}
+
 function ParticipantList({ postID, kind }: Props) {
   const { t } = useFeatureTranslation('common');
   const [people, setPeople] = useState<WorkParticipant[]>([]);
@@ -24,9 +29,9 @@ function ParticipantList({ postID, kind }: Props) {
     void loadWorkParticipants(postID, kind, offset, request.signal).then(page => {
       if (!active) return;
       setPeople(previous => {
-        const byHandle = new Map(previous.map(person => [person.handle, person]));
-        for (const person of page.items) byHandle.set(person.handle, person);
-        return Array.from(byHandle.values());
+        const rows = new Map(previous.map(person => [rowKey(person), person]));
+        for (const person of page.items) rows.set(rowKey(person), person);
+        return Array.from(rows.values());
       });
       setStatus(page.hasMore ? 'more' : 'done');
     }).catch(() => { if (active) setStatus('failed'); }).finally(() => clearTimeout(timeout));
@@ -37,7 +42,7 @@ function ParticipantList({ postID, kind }: Props) {
     <h3>{t(`participants.${kind}`)}</h3>
     <div className="work-people-scroll">
       {people.map(person => (
-        <div className="work-person" key={person.handle}>
+        <div className="work-person" key={rowKey(person)}>
           <Link to={profilePath(person.handle)} title={`@${person.handle}`}>
             <span className="work-person-avatar"><AvatarImage src={person.avatar} fallback={Array.from(person.name)[0]} /></span>
             <span className="work-person-label">
@@ -45,6 +50,10 @@ function ParticipantList({ postID, kind }: Props) {
               {person.name !== person.handle && <small>@{person.handle}</small>}
             </span>
           </Link>
+          {kind === 'rating' && <span className="work-person-score">
+            <span aria-hidden="true">★</span> {t('participants.points', { score: person.score })}
+          </span>}
+          {kind === 'comment' && <p className="work-person-comment" dir="auto">{person.excerpt}</p>}
           {kind === 'tip' && <div className="work-person-gifts">
             {person.gifts?.map(entry => {
               const gift = giftByName(entry.gift);
@@ -103,6 +112,7 @@ export default function WorkParticipants({ postID, kind, children, disabled = fa
       }}
     >{children}</AnimateHoverCardTrigger>
     <AnimateHoverCardContent className={`work-people work-people-${kind}`} side="bottom" align="center"
+      onClick={event => event.stopPropagation()}
       sideOffset={7} collisionPadding={12} hideWhenDetached>
       <ParticipantList key={`${postID}:${kind}`} postID={postID} kind={kind} />
     </AnimateHoverCardContent>

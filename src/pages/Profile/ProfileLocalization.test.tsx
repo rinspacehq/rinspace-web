@@ -280,7 +280,19 @@ describe('Profile localization', () => {
       </HelmetProvider>,
     );
 
-    expect(await view.findByText('真实里世界推文')).toBeTruthy();
+    const body = await view.findByText('真实里世界推文');
+    const permalink = view.container.querySelector<HTMLAnchorElement>('.profile-tweet header a')!;
+    expect(permalink.getAttribute('href')).toBe('/p/7001');
+    const follow = vi.fn((event: Event) => event.preventDefault());
+    permalink.addEventListener('click', follow);
+    fireEvent.click(body);
+    expect(follow).toHaveBeenCalledOnce();
+    const mention = document.createElement('a');
+    mention.href = '/@reader';
+    mention.addEventListener('click', event => event.preventDefault());
+    body.append(mention);
+    fireEvent.click(mention);
+    expect(follow).toHaveBeenCalledOnce();
     expect(view.queryByRole('tab', { name: /问答/ })).toBeNull();
     expect(view.queryByRole('tab', { name: /讨论/ })).toBeNull();
     expect(view.getByRole('tab', { name: /推文/ }).getAttribute('aria-selected')).toBe('true');

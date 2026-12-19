@@ -10,6 +10,15 @@
 /* Card action buttons (评论/收藏/分享/关注/评分) share the compact pill
    sizing of the book card actions: translucent surface, 0.82rem type. */
 [data-rin-ui="v2"] :where(.social-actions, .stream-dynamic-action-buttons, .tag-directory-follow, .home-book-actions) :is(a, button) { border-color: color-mix(in srgb, var(--rin-ink) 12%, transparent); background: color-mix(in srgb, var(--rin-canvas) 50%, transparent); color: var(--rin-ink-muted); font-size: 0.82rem; }
+[data-rin-ui="v2"] .profile-meta-row a.profile-website-link {
+  background: transparent;
+}
+[data-rin-ui="v2"] .profile-main-column:is([data-profile-tab="overview"], [data-profile-tab="blog"], [data-profile-tab="book"]) .profile-item-list > a {
+  box-shadow: none;
+}
+[data-rin-ui="v2"] .profile-main-column:is([data-profile-tab="overview"], [data-profile-tab="blog"], [data-profile-tab="book"]) .profile-item-list .math-inline {
+  background: transparent;
+}
 /* Creator rows: the four per-item controls (编辑 / 公开|私密 / 发布|草稿 /
    删除) sit in one horizontal row instead of stacking. */
 [data-rin-ui="v2"] .creator-row-actions {
