@@ -21,6 +21,14 @@ const adminApi = vi.hoisted(() => ({
 }));
 const groupApi = vi.hoisted(() => ({ loadCultivationPermissions: vi.fn(), updateCultivationPermissions: vi.fn() }));
 const questionApi = vi.hoisted(() => ({ operateQuestion: vi.fn(), reopenQuestion: vi.fn() }));
+const verification = vi.hoisted(() => ({
+  beginIdentityStepUp: vi.fn(),
+  completeIdentityStepUp: vi.fn(),
+}));
+vi.mock('@/services/phoneAuth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/phoneAuth')>()),
+  ...verification,
+}));
 const tagApi = vi.hoisted(() => ({ deleteTag: vi.fn(), loadTagPage: vi.fn() }));
 
 vi.mock('@/services/domains/admin', () => adminApi);
@@ -55,8 +63,8 @@ async function switchLanguage(language: 'en' | 'zh-CN') {
 }
 
 beforeAll(async () => {
-  await ensureLocaleNamespaces('en', ['admin', 'identity']);
-  await ensureLocaleNamespaces('zh-CN', ['admin', 'identity']);
+  await ensureLocaleNamespaces('en', ['admin', 'identity', 'common']);
+  await ensureLocaleNamespaces('zh-CN', ['admin', 'identity', 'common']);
 });
 
 beforeEach(async () => {
@@ -119,6 +127,25 @@ describe('AdminContentManagement localization', () => {
     expect(adminApi.adminDeleteContent).toHaveBeenCalledWith({ id: 'blog-7', type: 'blog' });
     expect(screen.queryByRole('heading', { name: '待删除文章' })).toBeNull();
   });
+  it('requires verification for the exact tag before deleting', async () => {
+    const user = userEvent.setup();
+    const tag = { tagId: '78', slugName: 'geometry', displayName: '几何', questionCount: 0, followCount: 0 };
+    tagApi.loadTagPage.mockResolvedValue({ count: 1, items: [tag] });
+    verification.beginIdentityStepUp.mockResolvedValue({ challengeId: 'challenge' });
+    verification.completeIdentityStepUp.mockResolvedValue('proof');
+    render(<MemoryRouter><ToastProvider>
+      <AdminContentManagement isAdmin section="tags" onSectionChange={vi.fn()} />
+    </ToastProvider></MemoryRouter>);
+    await user.click(await screen.findByRole('button', { name: '删除' }));
+    await user.click(await screen.findByRole('button', { name: '确认删除' }));
+    await waitFor(() => expect(verification.beginIdentityStepUp).toHaveBeenCalledWith('tag_delete', '78'));
+    expect(tagApi.deleteTag).not.toHaveBeenCalled();
+    await user.type(await screen.findByLabelText('短信验证码'), '123456');
+    await user.click(screen.getByRole('button', { name: '验证并删除' }));
+    expect(verification.completeIdentityStepUp).toHaveBeenCalledWith('tag_delete', '78', 'challenge', '123456');
+    await waitFor(() => expect(tagApi.deleteTag).toHaveBeenCalledWith({ tagId: '78', slugName: 'geometry' }, 'proof'));
+  });
+
   it('searches all matching articles and tags through their paginated APIs', async () => {
     const user = userEvent.setup();
     adminApi.loadAdminContentPage.mockResolvedValue({ count: 1, items: [blog] });
