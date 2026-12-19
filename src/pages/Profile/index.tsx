@@ -446,7 +446,7 @@ function TimelineList({ items }: { items: ProfileTimelineItem[] }) {
   return (
     <div className="profile-item-list compact-profile-list profile-timeline-list">
       {items.map((item) => (
-        <Link to={item.path} key={item.key}>
+        <Link to={item.path} key={item.key} reloadDocument={item.type === 'tweet'}>
           <ProfileItemMeta type={item.type} label={item.label} timestamp={item.timestamp} detail={item.meta} />
           <strong><MathInline text={item.title} /></strong>
           {item.excerpt ? <p><MathInline text={item.excerpt} /></p> : null}
@@ -4459,7 +4459,7 @@ function ProfilePage() {
             ) : null}
 
             <section className="profile-content-layout">
-              <div className="profile-main-column">
+              <div className="profile-main-column" data-profile-tab={activeTab}>
                 <AnimateTabs value={activeTab} onValueChange={(value) => switchProfileTab(value as ProfileTab)}>
                   <AnimateTabsList className="profile-tabs" aria-label={t('profile.tabsLabel')}>
                     {profileTabs.map((tab) => (

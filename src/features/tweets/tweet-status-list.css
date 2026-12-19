@@ -4,6 +4,7 @@
 }
 
 .profile-tweet {
+  cursor: pointer;
   display: grid;
   gap: 0.75rem;
   padding: 1rem 0;
