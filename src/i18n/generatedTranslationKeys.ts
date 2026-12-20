@@ -1154,6 +1154,7 @@ export type TranslationKey =
   | "creation:publishDialog.create.moderation.rejected"
   | "creation:publishDialog.create.online"
   | "creation:publishDialog.create.pdfRequired"
+  | "creation:publishDialog.create.prayer"
   | "creation:publishDialog.create.private"
   | "creation:publishDialog.create.public"
   | "creation:publishDialog.create.publicationState"
