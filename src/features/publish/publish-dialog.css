@@ -75,3 +75,104 @@
   color: var(--rin-ink-muted);
   font-size: 0.8125rem;
 }
+
+.rin-ui-overlay.writing-night {
+  background: #0e0c15;
+  backdrop-filter: none;
+}
+
+.writing-pending {
+  position: fixed;
+  inset: 0;
+  z-index: 1001;
+  outline: none;
+  overflow: hidden;
+  color: #f5edff;
+  background: radial-gradient(ellipse 46% 58% at 92% 98%, #2a203a 0%, transparent 100%);
+}
+
+.writing-scene > button {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: #b9adcb;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.writing-scene > button:hover {
+  background: #ffffff12;
+  color: white;
+}
+
+.writing-title {
+  position: absolute;
+  right: max(7vw, env(safe-area-inset-right));
+  bottom: max(9vh, calc(env(safe-area-inset-bottom) + 32px));
+  margin: 0;
+  font-size: clamp(19px, 5.7vw, 30px);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.writing-wish {
+  display: flex;
+  align-items: center;
+  gap: .3em;
+}
+
+.writing-wish img {
+  width: 5.6em;
+  height: auto;
+  filter: drop-shadow(0 0 10px #c598f029);
+}
+
+.writing-caption {
+  font-family: "Songti SC", "Noto Serif CJK SC", "SimSun", serif;
+  letter-spacing: .15em;
+  white-space: nowrap;
+  text-shadow: 0 0 12px #dcc6ff45;
+}
+
+.writing-caption > span {
+  display: block;
+  font: italic .62em/1.35 Georgia, "Times New Roman", serif;
+  letter-spacing: .075em;
+  text-align: right;
+  color: #cebadf;
+}
+
+.writing-petals i {
+  position: absolute;
+  width: .24em;
+  height: .38em;
+  background: #d2adeb;
+  border-radius: 95% 15% 95% 20%;
+  opacity: .6;
+  transform: rotate(40deg);
+}
+
+.writing-petals i:nth-child(1) { top: -10%; right: 4%; }
+.writing-petals i:nth-child(2) { top: 94%; right: 48%; animation-delay: -2s; }
+.writing-petals i:nth-child(3) { top: 48%; right: -6%; animation-delay: -4s; }
+.writing-petals i:nth-child(4) { top: 0; right: 39%; animation-delay: -3.5s; }
+.writing-petals i:nth-child(5) { top: 88%; left: 0; animation-delay: -1s; }
+.writing-petals i:nth-child(6) { top: 98%; right: 13%; animation-delay: -3s; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .writing-petals i {
+    animation: writing-drift 5s ease-in-out infinite;
+  }
+}
+
+@keyframes writing-drift {
+  0% { opacity: 0; transform: translate(.4em, -.7em) rotate(0); }
+  40% { opacity: .72; }
+  100% { opacity: 0; transform: translate(-.5em, .65em) rotate(200deg); }
+}

@@ -97,6 +97,7 @@
       "titleRequired": "Enter a title.",
       "excerptRequired": "Enter a summary.",
       "pdfRequired": "Upload a PDF file first.",
+      "prayer": "Rin is praying",
       "creatingAction": "Creating…",
       "createAction": "Create and edit",
       "creating": {

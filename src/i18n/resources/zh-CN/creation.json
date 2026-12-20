@@ -97,6 +97,7 @@
       "titleRequired": "请填写标题。",
       "excerptRequired": "请填写简介。",
       "pdfRequired": "请先上传 PDF 文件。",
+      "prayer": "少女祈祷中",
       "creatingAction": "创建中…",
       "createAction": "创建并编辑",
       "creating": {
