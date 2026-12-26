@@ -2,19 +2,19 @@
   "temporaryPassword": {
     "title": "Temporary password",
     "target": "{{name}} · UID {{uid}}",
-    "verify": "Valid for one login within 15 minutes. Issuing another temporary password replaces the previous one and leaves the regular password unchanged.",
+    "verify": "One use in 15 minutes. Reissuing replaces only the temporary password.",
     "issue": "Issue temporary password",
     "revoke": "Revoke temporary password",
     "revoked": "Unused temporary passwords revoked.",
-    "how": "On the website, choose password login and enter the linked phone and this password. It works once and expires at {{time}}.",
+    "how": "Choose password login on the web. Enter the linked phone number and this one-time password before {{time}}.",
     "copy": "Copy password",
     "copied": "Copied",
-    "copyFailed": "Copy failed. Select and copy the password manually.",
-    "expired": "The temporary password has expired.",
-    "failed": "Action failed. Check your administrator access or try again later.",
+    "copyFailed": "Copy manually.",
+    "expired": "Temporary password expired.",
+    "failed": "Check admin access or try again later.",
     "close": "Close",
     "busy": "Working…",
-    "duration": "This web session lasts up to 24 hours."
+    "duration": "Web sessions last up to 24 hours."
   },
   "title": "Administration",
   "documentTitles": {
