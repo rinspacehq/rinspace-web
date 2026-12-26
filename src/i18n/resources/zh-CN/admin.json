@@ -1,4 +1,21 @@
 {
+  "temporaryPassword": {
+    "title": "临时密码",
+    "target": "{{name}} · UID {{uid}}",
+    "verify": "15 分钟内可登录一次。重新签发会让旧临时密码失效，长期密码不变。",
+    "issue": "签发临时密码",
+    "revoke": "撤销临时密码",
+    "revoked": "已撤销未使用的临时密码。",
+    "how": "本人在网页选择「密码登录」，输入绑定手机号和下方密码。密码仅可使用一次，{{time}} 到期。",
+    "copy": "复制密码",
+    "copied": "已复制",
+    "copyFailed": "未能复制，请手动复制。",
+    "expired": "临时密码已过期。",
+    "failed": "操作失败，请检查管理权限或稍后重试。",
+    "close": "关闭",
+    "busy": "处理中…",
+    "duration": "临时登录最多保留 24 小时。"
+  },
   "title": "管理",
   "documentTitles": {
     "home": "管理中心 - 芥子环",

@@ -24,6 +24,7 @@ const questionApi = vi.hoisted(() => ({ operateQuestion: vi.fn(), reopenQuestion
 const verification = vi.hoisted(() => ({
   beginIdentityStepUp: vi.fn(),
   completeIdentityStepUp: vi.fn(),
+  issueTemporaryPassword: vi.fn(),
 }));
 vi.mock('@/services/phoneAuth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/phoneAuth')>()),
@@ -74,11 +75,44 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
   await switchLanguage('zh-CN');
 });
 
 describe('AdminContentManagement localization', () => {
+  it('offers temporary passwords only on normal member rows and issues for the selected UID', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    const member = { user_id: 'target', username: 'target', role_name: 'member', display_name: '示例成员',
+      status: 'normal', rank: 1, avatar: '', created_at: 1_700_000_000, e_mail: '' };
+    adminApi.loadAdminUserPage.mockResolvedValue({ count: 4, items: [
+      member,
+      { ...member, user_id: 'staff', username: 'staff', role_name: 'moderator' },
+      { ...member, user_id: 'admin', username: 'admin', role_name: 'admin' },
+      { ...member, user_id: 'suspended', username: 'suspended', status: 'suspended' },
+    ] });
+    verification.issueTemporaryPassword.mockResolvedValue({
+      password: 'rin_tmp_' + 'x'.repeat(24), expiresAt: new Date(Date.now() + 900_000).toISOString(),
+    });
+    render(<MemoryRouter><ToastProvider>
+      <AdminContentManagement isAdmin section="users" onSectionChange={vi.fn()} />
+    </ToastProvider></MemoryRouter>);
+    const buttons = await screen.findAllByRole('button', { name: '临时密码' });
+    expect(buttons).toHaveLength(1);
+    await user.click(buttons[0]);
+    expect(screen.getByText(/示例成员 · UID target/)).toBeTruthy();
+    expect(verification.issueTemporaryPassword).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: '签发临时密码' }));
+    expect(verification.issueTemporaryPassword).toHaveBeenCalledWith('target');
+    expect(verification.beginIdentityStepUp).not.toHaveBeenCalled();
+    expect(await screen.findByRole('button', { name: '复制密码' })).toBeTruthy();
+  });
+
   it('keeps active content and retires legacy tabs across a live language switch', async () => {
     render(
       <MemoryRouter>

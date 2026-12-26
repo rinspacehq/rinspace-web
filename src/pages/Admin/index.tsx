@@ -87,6 +87,7 @@ import {
   updateCultivationPermissions,
 } from "@/services/domains/group";
 import { operateQuestion, reopenQuestion } from "@/services/domains/question";
+import TemporaryPasswordDialog from "@/features/admin-workspace/TemporaryPasswordDialog";
 import StepUpVerificationDialog from "@/components/StepUpVerificationDialog";
 import { deleteTag, loadTagPage } from "@/services/domains/tag";
 import type {
@@ -490,6 +491,7 @@ export function AdminContentManagement({
   const [answerDraft, setAnswerDraft] = useState("");
   const [answerStatus, setAnswerStatus] = useState<AnswerStatusFilter | "">("");
 
+  const [recoveryUser, setRecoveryUser] = useState<AdminUserInfo | null>(null);
   const [userResult, setUserResult] = useState<AdminUserPageResponse | null>(
     null,
   );
@@ -1704,6 +1706,16 @@ export function AdminContentManagement({
               }))
             }
           />
+          {user.status === "normal" && user.role_name === "member" && (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={Boolean(busyKey) || isChanged}
+              onClick={() => setRecoveryUser(user)}
+            >
+              {t("temporaryPassword.title")}
+            </Button>
+          )}
           <Button
             variant="primary"
             type="button"
@@ -1864,6 +1876,14 @@ export function AdminContentManagement({
         <header className="admin-refunds-heading">
           <h1>{t("views.content")}</h1>
         </header>
+        {recoveryUser && (
+          <TemporaryPasswordDialog
+            key={recoveryUser.user_id}
+            targetUid={recoveryUser.user_id}
+            name={userDisplayName(recoveryUser)}
+            onClose={() => setRecoveryUser(null)}
+          />
+        )}
         {verificationTag && (
           <StepUpVerificationDialog
             key={verificationTag.tagId}

@@ -915,10 +915,13 @@ export async function cancelQRLogin(challenge: QRLoginChallenge) {
   await qrLoginRequest("/cancel", { code: challenge.code }, challenge.csrfToken);
 }
 
+const temporaryPasswordPattern = /^rin_tmp_[A-Za-z0-9_-]{24}$/;
+
 export async function completePasswordLogin(phone: string, password: string) {
   const envelope = currentEnvelope || await getSessionEnvelope();
   if (!envelope.csrfToken || (envelope.status !== "anonymous" && envelope.status !== "revoked")) return null;
-  await postIdentity("/password/login", {
+  const path = temporaryPasswordPattern.test(password) ? "/password/temporary/login" : "/password/login";
+  await postIdentity(path, {
     phone, password, requestId: createOpaqueID("password"), clientLabel: browserClientLabel(),
   }, envelope.csrfToken, {}, 16_000);
   return refreshAfterLogin();
@@ -1039,6 +1042,22 @@ async function identityMutation(
     body: JSON.stringify(body),
   }, timeoutMs);
   return decodeEnvelope(response);
+}
+
+export type TemporaryPassword = { password: string; expiresAt: string };
+
+export async function issueTemporaryPassword(targetUid: string): Promise<TemporaryPassword> {
+  const result: unknown = await identityMutation("/password/temporary/issue", "POST", { targetUid }, 16_000);
+  if (!isRecord(result) || typeof result.password !== "string" || !temporaryPasswordPattern.test(result.password) ||
+      typeof result.expiresAt !== "string" || !Number.isFinite(Date.parse(result.expiresAt))) {
+    throw new Error("Invalid temporary password response");
+  }
+  return { password: result.password, expiresAt: result.expiresAt };
+}
+
+export async function revokeTemporaryPassword(targetUid: string) {
+  const result: unknown = await identityMutation("/password/temporary/revoke", "POST", { targetUid });
+  if (!isRecord(result) || result.revoked !== true) throw new Error("Temporary password revocation failed");
 }
 
 export type PasswordSettingsStatus = {
