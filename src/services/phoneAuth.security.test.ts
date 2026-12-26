@@ -67,3 +67,45 @@ test('local malformed challenges and verification rejection never fabricate a pr
   await expect(auth.completeCloudBaseStepUp('session_revoke', 'synthetic-sid', { verificationId: 'local-handle', phoneNumber: '+8613900009999', isUser: true, retryAfter: 60 }, '000000')).rejects.toMatchObject({ code: 'session.reauthentication_required' });
   await expect(auth.getCurrentAuthUser()).resolves.toMatchObject({ id: 'synthetic-owner' });
 });
+
+test('administrator recovery uses the current session without persisting the issued secret', async () => {
+  const secret = 'rin_tmp_' + 'a'.repeat(24);
+  const calls: { path: string; init?: RequestInit }[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input);
+    if (path.endsWith('/session')) return json({ status: 'authenticated', csrfToken: 'website-csrf', user: { id: 'admin' } });
+    calls.push({ path, init });
+    if (path.endsWith('/temporary/issue')) return json({ password: secret, expiresAt: new Date(Date.now()+900_000).toISOString() });
+    if (path.endsWith('/temporary/revoke')) return json({ revoked: true });
+    throw new Error('Unexpected request');
+  }));
+  const auth = await import('./phoneAuth');
+  expect((await auth.issueTemporaryPassword('user-id')).password).toBe(secret);
+  await auth.revokeTemporaryPassword('user-id');
+  expect(calls).toHaveLength(2);
+  expect(JSON.parse(String(calls[0].init?.body))).toEqual({ targetUid: 'user-id' });
+  expect(JSON.parse(String(calls[1].init?.body))).toEqual({ targetUid: 'user-id' });
+  for (const { init } of calls) expect(new Headers(init?.headers).get('x-rinspace-csrf')).toBe('website-csrf');
+  expect(JSON.stringify([localStorage, sessionStorage])).not.toContain(secret);
+});
+
+test.each([['rin_tmp_' + 'a'.repeat(24), '/password/temporary/login'], ['ordinary-password', '/password/login']])(
+  'routes only temporary credentials to the recovery service (%s)', async (password, route) => {
+    let loggedIn = false;
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input);
+      if (path.endsWith('/session')) return json(loggedIn
+        ? { status: 'authenticated', csrfToken: 'after', user: { id: 'member-id' } }
+        : { status: 'anonymous', csrfToken: 'before', passwordLoginEnabled: true });
+      calls.push(path);
+      loggedIn = true;
+      return json({ status: 'authenticated', csrfToken: 'after' });
+    }));
+    const auth = await import('./phoneAuth');
+    await auth.completePasswordLogin('13900009999', password);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].endsWith(route)).toBe(true);
+    expect(JSON.stringify([localStorage, sessionStorage])).not.toContain(password);
+  },
+);
