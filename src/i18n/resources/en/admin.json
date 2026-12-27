@@ -2,7 +2,7 @@
   "temporaryPassword": {
     "title": "Temporary password",
     "target": "{{name}} · UID {{uid}}",
-    "verify": "One use in 15 minutes. Reissuing replaces only the temporary password.",
+    "verify": "Valid for one use within 24 hours of issue. Reissuing replaces only the temporary password.",
     "issue": "Issue temporary password",
     "revoke": "Revoke temporary password",
     "revoked": "Unused temporary passwords revoked.",
@@ -13,8 +13,7 @@
     "expired": "Temporary password expired.",
     "failed": "Check admin access or try again later.",
     "close": "Close",
-    "busy": "Working…",
-    "duration": "Web sessions last up to 24 hours."
+    "busy": "Working…"
   },
   "title": "Administration",
   "documentTitles": {

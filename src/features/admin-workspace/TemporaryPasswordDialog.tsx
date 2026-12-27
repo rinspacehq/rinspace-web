@@ -11,7 +11,7 @@ import './TemporaryPasswordDialog.css';
 type Props = { targetUid: string; name: string; onClose(): void };
 
 export default function TemporaryPasswordDialog({ targetUid, name, onClose }: Props) {
-  const { t } = useFeatureTranslation('admin');
+  const { t, i18n } = useFeatureTranslation('admin');
   const [issued, setIssued] = useState<TemporaryPassword | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -90,9 +90,12 @@ export default function TemporaryPasswordDialog({ targetUid, name, onClose }: Pr
           <p role="status">{t('temporaryPassword.revoked')}</p>
         ) : issued ? (
           <>
-            <p>{t('temporaryPassword.how', { time: new Date(issued.expiresAt).toLocaleTimeString() })}</p>
+            <p>
+              {t('temporaryPassword.how', {
+                time: new Date(issued.expiresAt).toLocaleString(i18n.language),
+              })}
+            </p>
             <code dir="ltr">{issued.password}</code>
-            <p>{t('temporaryPassword.duration')}</p>
           </>
         ) : (
           <p>{t('temporaryPassword.verify')}</p>
