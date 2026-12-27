@@ -2,7 +2,7 @@
   "temporaryPassword": {
     "title": "临时密码",
     "target": "{{name}} · UID {{uid}}",
-    "verify": "15 分钟内限用一次。重发后旧临时密码失效，原登录密码不变。",
+    "verify": "签发后 24 小时内限用一次。重发后旧临时密码失效，原登录密码不变。",
     "issue": "签发临时密码",
     "revoke": "撤销临时密码",
     "revoked": "已撤销未使用的临时密码。",
@@ -13,8 +13,7 @@
     "expired": "临时密码已过期。",
     "failed": "操作失败，请检查管理权限或稍后重试。",
     "close": "关闭",
-    "busy": "处理中…",
-    "duration": "登录后最多可用 24 小时。"
+    "busy": "处理中…"
   },
   "title": "管理",
   "documentTitles": {

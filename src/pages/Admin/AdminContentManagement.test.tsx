@@ -97,7 +97,7 @@ describe('AdminContentManagement localization', () => {
       { ...member, user_id: 'suspended', username: 'suspended', status: 'suspended' },
     ] });
     verification.issueTemporaryPassword.mockResolvedValue({
-      password: 'rin_tmp_' + 'x'.repeat(24), expiresAt: new Date(Date.now() + 900_000).toISOString(),
+      password: 'rin_tmp_' + 'x'.repeat(24), expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
     });
     render(<MemoryRouter><ToastProvider>
       <AdminContentManagement isAdmin section="users" onSectionChange={vi.fn()} />

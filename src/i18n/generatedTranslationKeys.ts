@@ -643,7 +643,6 @@ export type TranslationKey =
   | "admin:temporaryPassword.copied"
   | "admin:temporaryPassword.copy"
   | "admin:temporaryPassword.copyFailed"
-  | "admin:temporaryPassword.duration"
   | "admin:temporaryPassword.expired"
   | "admin:temporaryPassword.failed"
   | "admin:temporaryPassword.how"

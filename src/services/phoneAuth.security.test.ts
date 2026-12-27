@@ -75,7 +75,7 @@ test('administrator recovery uses the current session without persisting the iss
     const path = String(input);
     if (path.endsWith('/session')) return json({ status: 'authenticated', csrfToken: 'website-csrf', user: { id: 'admin' } });
     calls.push({ path, init });
-    if (path.endsWith('/temporary/issue')) return json({ password: secret, expiresAt: new Date(Date.now()+900_000).toISOString() });
+    if (path.endsWith('/temporary/issue')) return json({ password: secret, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() });
     if (path.endsWith('/temporary/revoke')) return json({ revoked: true });
     throw new Error('Unexpected request');
   }));
