@@ -111,6 +111,8 @@
     "cleanupPending": "关联运行面仍在清理",
     "revoked": "已撤销",
     "devices": {
+      "collapse": "收起设备列表",
+      "expand": "查看全部设备（{{total}}）",
       "heading": "浏览器设备",
       "detail": "每台设备拥有独立登录。退出一台设备不会退出其他设备，也不会删除个人 SSH、PAT 或 OAuth 凭据。",
       "listLabel": "浏览器设备列表",

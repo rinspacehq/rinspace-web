@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useDirectoryPages } from '@/features/content/useDirectoryPages';
 import { useNoticeToasts } from 'components/ui';
-import { Alert } from '@/components/ui/compat';
+import { Button } from '@/components/ui/compat';
 import { Helmet } from 'react-helmet-async';
 import { useSearchParams } from 'react-router-dom';
 import SiteTopbar from '@/components/SiteTopbarShell';
@@ -18,19 +19,11 @@ import { useFeatureTranslation } from '@/i18n/useFeatureTranslation';
 import { loadHomeFeed } from '@/services/domains/activity';
 import { loadContentFeed } from '@/services/domains/article';
 import CollectionLibrary from '@/features/collections/CollectionLibrary';
-import type { FeedItem } from '@/services/contracts';
-import { messageFromError } from '@/services/errors';
 import { useRinPageContext } from '@/utils/rinPageContext';
 
-function uniqueBlogItems(items: FeedItem[]) {
-  const seen = new Set<string>();
-  const next: FeedItem[] = [];
-  items.forEach((item) => {
-    if (item.type !== 'blog' || seen.has(item.id)) return;
-    seen.add(item.id);
-    next.push(item);
-  });
-  return next;
+async function loadDirectory(mode: DirectoryMode, page: number, size: number) {
+  if (mode === 'following') return (await loadHomeFeed({ mode: 'following', size: 60 })).stream;
+  return (await loadContentFeed({ type: 'blog', order: blogOrderForMode(mode), page, size })).items;
 }
 
 function blogOrderForMode(mode: DirectoryMode) {
@@ -42,40 +35,10 @@ function BlogPage() {
   const { resolvedLocale } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const mode = normalizeDirectoryMode(searchParams.get('mode') || searchParams.get('order'));
-  const [items, setItems] = useState<FeedItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
+  const { items, loading, error, more, failed, next } = useDirectoryPages(mode, loadDirectory, 'blog');
   useNoticeToasts({
     error,
   });
-  useEffect(() => {
-    if (mode === 'saved') return;
-    let cancelled = false;
-    setLoading(true);
-    setError('');
-    const loader = mode === 'following'
-          ? loadHomeFeed({ mode: 'following', size: 60 })
-              .then((feed) => uniqueBlogItems(feed.stream))
-          : loadContentFeed({ type: 'blog', order: blogOrderForMode(mode), size: 36 })
-              .then((page) => page.items);
-    void loader
-      .then((nextItems) => {
-        if (!cancelled) setItems(uniqueBlogItems(nextItems));
-      })
-      .catch((loadError) => {
-        if (!cancelled) {
-          setItems([]);
-          setError(messageFromError(loadError, 'discovery.blogsLoadFailed'));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [mode]);
 
   const authorCount = useMemo(
     () => new Set(items.map((item) => item.author.trim()).filter(Boolean)).size,
@@ -128,7 +91,7 @@ function BlogPage() {
 
           {mode === 'saved' ? <CollectionLibrary only="blog" /> : (
             <>
-              {loading ? (
+              {loading && !items.length ? (
                 <LoadingState variant="panel" />
               ) : null}
               {!loading && !error && !items.length ? (
@@ -141,6 +104,13 @@ function BlogPage() {
                 ))}
               </div>
             </>
+          )}
+          {mode !== 'saved' && (more || failed) && (
+            <div className="directory-next-page">
+              <Button type="button" onClick={next} disabled={loading}>
+                {failed ? t('directory.retry') : t('directory.loadMore')}
+              </Button>
+            </div>
           )}
         </article>
       </main>

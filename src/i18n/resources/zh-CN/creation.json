@@ -14,6 +14,7 @@
     "createTag": "创建“{{tag}}”"
   },
   "tagCreation": {
+    "cancel": "取消",
     "title": "创建标签",
     "name": "名称",
     "usageContext": "使用语境",

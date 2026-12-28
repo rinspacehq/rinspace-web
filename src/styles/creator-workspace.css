@@ -484,9 +484,9 @@
 [data-rin-ui="v2"] .creator-line-chart {
   display: block;
   inline-size: 100%;
-  min-inline-size: 44rem;
+  min-inline-size: 0;
   block-size: auto;
-  touch-action: pan-x pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 
 [data-rin-ui="v2"] .creator-chart-gridline line {
@@ -542,7 +542,8 @@
   inset-block-start: .75rem;
   display: grid;
   gap: .3rem;
-  min-inline-size: 9.5rem;
+  inline-size: min(10rem, 100%);
+  overflow-wrap: anywhere;
   padding: .65rem .75rem;
   border: 1px solid var(--rin-border-strong);
   border-radius: var(--rin-radius-md);

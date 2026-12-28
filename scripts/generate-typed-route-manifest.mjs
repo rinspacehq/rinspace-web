@@ -13,9 +13,22 @@ const announcementEditorPaths = new Set(["/announcements/new", "/announcements/:
 const catchAll = baselineRoutes.at(-1);
 if (!catchAll || catchAll.path !== "*")
   throw new Error("Route baseline catch-all is missing.");
+// Preserve historical links and edit routes, but retire the old create forms.
+const retiredCreation = new Map([
+  ["/questions/ask", "/questions"],
+  ["/discussions/new", "/discussions"],
+  ["/dynamics/new", "/#compose-tweet"],
+]);
 const routes = baselineRoutes
   .filter((route) => route.path !== "/review" && route.path !== "/space")
   .map((route, order) => {
+    const destination = retiredCreation.get(route.path);
+    if (destination) return {
+      ...route,
+      order,
+      pageComponent: "Navigate",
+      element: `<Navigate to="${destination}" replace />`,
+    };
     if (route.path === "/admin")
       return {
         ...route,

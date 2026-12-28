@@ -22,6 +22,7 @@ interface TweetComposerDialogProps {
   open: boolean;
   displayName: string;
   avatarUrl?: string;
+  initialText?: string;
   onClose(): void;
 }
 
@@ -29,13 +30,16 @@ export default function TweetComposerDialog({
   open,
   displayName,
   avatarUrl,
+  initialText,
   onClose,
 }: TweetComposerDialogProps) {
   const locale = useResolvedLocale();
   const messages = useMemo(() => resolveTweetComposerMessages(locale), [locale]);
   const adapter = useMemo(() => createOuterTweetComposerAdapter(), []);
   const [published, setPublished] = useState<{ url: string; message: string } | null>(null);
+  const initialDraft = useMemo(() => initialText ? { text: initialText } : undefined, [initialText]);
   const controller = useTweetComposerController({
+    initialDraft,
     adapter,
     enabled: open,
     messages,

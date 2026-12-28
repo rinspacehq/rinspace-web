@@ -1,3 +1,4 @@
+import LoginLink from '@/components/LoginLink';
 import {
   AnimateButton,
   AnimateTabs,
@@ -816,7 +817,7 @@ export function ContentCommentDialog({
             </form>
           ) : (
             <div className="content-comment-login home-overlay-login">
-              <Link to="/#login">{t("home.comments.signIn")}</Link>
+              <LoginLink>{t("home.comments.signIn")}</LoginLink>
             </div>
           )}
         </div>

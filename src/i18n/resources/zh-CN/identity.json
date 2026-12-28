@@ -29,6 +29,7 @@
     "unknown": "未知"
   },
   "objects": {
+    "wallet": "钱包",
     "question": "题目",
     "answer": "回答",
     "comment": "评论",
@@ -333,9 +334,6 @@
       "moreBookmarkActions": "更多收藏操作",
       "deselectBookmark": "取消选择收藏",
       "selectBookmark": "选择收藏",
-      "createQuestion": "提问",
-      "createDiscussion": "新建讨论",
-      "createDynamic": "新建动态",
       "createBlog": "新建文章",
       "createBook": "新建书籍",
       "rename": "重命名",
@@ -394,7 +392,6 @@
     "publicProfile": "公开主页",
     "settings": "设置",
     "notifications": "通知",
-    "ledgerEyebrow": "个人中心账本",
     "ledgerTitle": "收藏、关注与投票",
     "collections": "收藏",
     "following": "关注",
@@ -439,15 +436,16 @@
     }
   },
   "badges": {
+    "originalCommenter": "参与讨论",
+    "commenter": "参与评论",
+    "historical": "历史荣誉",
     "title": "徽章",
     "wall": "荣誉墙",
-    "badgeCount_one": "{{displayCount}} 枚徽章",
-    "badgeCount_other": "{{displayCount}} 枚徽章",
     "statsLabel": "徽章统计",
     "groups": "分组",
     "badges": "徽章",
     "awards": "授予",
-    "available": "可获得徽章",
+    "available": "徽章目录",
     "notifications": "通知",
     "empty": "还没有公开徽章配置。",
     "current": "当前徽章",
@@ -481,6 +479,7 @@
     "realm": "境界"
   },
   "notifications": {
+    "markSection": "{{section}}全部已读",
     "title": "通知",
     "center": "消息中心",
     "unread_one": "{{displayCount}} 条未读",
@@ -561,6 +560,9 @@
     }
   },
   "activity": {
+    "type": "内容类型",
+    "invalid": "请输入站内文章、提问、讨论、动态、标签的链接或编号。",
+    "lookup": "作品链接或编号",
     "titleSuffix": "活动时间线",
     "kicker": "活动",
     "eventCount_one": "{{displayCount}} 条事件",

@@ -1,3 +1,8 @@
+import { authorFeed, authorQuestions, useContentSection } from '@/features/content/useContentSection';
+import { AsyncState } from '@/components/patterns';
+import { readContentPages } from '@/utils/contentPages';
+import { useAccountKey } from '@/features/identity/useAccountKey';
+import { graphLabels } from '@/utils/graphLabels';
 import CollectionLibrary from '@/features/collections/CollectionLibrary';
 import { notifyBookmarks } from '@/features/collections/collectionState';
 import { useNoticeToasts,
@@ -45,10 +50,9 @@ import type { LocaleId } from '@/i18n/types';
 import { useResolvedLocale } from '@/i18n/LanguageProvider';
 import { useFeatureTranslation } from '@/i18n/useFeatureTranslation';
 import { loadKnowledgeGraph } from '@/services/domains/activity';
-import { loadContentFeed } from '@/services/domains/article';
 import { followTarget, switchCollection } from '@/services/domains/discussion';
-import { createCollectionFolder, deleteCollectionFolder, loadCollectionFolderPage, loadUserBadgeAwards, loadPersonalAnswerPage, loadPersonalCommentPage, loadPersonalCollectionPage, loadPersonalQATop, loadPersonalQuestionPage, loadPersonalUserInfo, loadCurrentUserInfo, loadUserRelations, moveCollectionItem, moveWorkItem, updateCollectionFolder, updateCurrentUserInfo } from '@/services/domains/identity';
-import type { AnswerUserInfo, BadgeListItem, CollectionFolder, CollectionFolderItem, CollectionFolderPage, CollectionFolderTreeNode, CurrentUserInfo, FeedItem, KnowledgeGraphEdge, KnowledgeGraphNode, KnowledgeGraphResponse, PersonalAnswerSummary, PersonalCommentSummary, PersonalQATopResponse, PersonalQuestionSummary, UserRelationItem, UserRelationKind, UserRelationListResult } from '@/services/contracts';
+import { createCollectionFolder, deleteCollectionFolder, loadCollectionFolderPage, loadPersonalAnswerPage, loadPersonalCollectionPage, loadPersonalUserInfo, loadCurrentUserInfo, loadUserRelations, moveCollectionItem, moveWorkItem, updateCollectionFolder, updateCurrentUserInfo } from '@/services/domains/identity';
+import type { AnswerUserInfo, CollectionFolder, CollectionFolderItem, CollectionFolderPage, CollectionFolderTreeNode, CurrentUserInfo, FeedItem, KnowledgeGraphEdge, KnowledgeGraphNode, KnowledgeGraphResponse, PersonalAnswerSummary, PersonalCommentSummary, PersonalQuestionSummary, UserRelationItem, UserRelationKind, UserRelationListResult } from '@/services/contracts';
 import { loadMastodonAccountStatuses, tweetPublishedEvent, type MastodonStatusSummary } from '@/services/mastodonSocial';
 import {
   getCurrentUser,
@@ -67,15 +71,7 @@ import {
   profileRankPath,
 } from '@/utils/routes';
 
-type ProfileData = {
-  user: AnswerUserInfo;
-  qaTop: PersonalQATopResponse;
-  questions: PersonalQuestionSummary[];
-  answers: PersonalAnswerSummary[];
-  comments: PersonalCommentSummary[];
-  badges: BadgeListItem[];
-  collectionCount: number;
-};
+type ProfileData = { user: AnswerUserInfo };
 
 type UserProfile = {
   nickname?: string;
@@ -346,45 +342,19 @@ function ProfileWebsiteLink({ value }: { value: string }) {
   );
 }
 
-const profileContentPageSize = 50;
+const publicBlogs = authorFeed('blog');
+const publicBooks = authorFeed('book');
+const publicDiscussions = authorFeed('forum');
 
-async function loadAllContentFeedItems(type: 'blog' | 'book' | 'status' | 'forum', username: string) {
-  const firstPage = await loadContentFeed({ type, username, page: 1, size: profileContentPageSize });
-  const items = [...firstPage.items];
-  let page = 2;
-  while (items.length < firstPage.count) {
-    const nextPage = await loadContentFeed({ type, username, page, size: profileContentPageSize });
-    if (!nextPage.items.length) break;
-    items.push(...nextPage.items);
-    page += 1;
-  }
-  return items;
+function authorAnswers(username: string, cancelled: () => boolean) {
+  return readContentPages(
+    (page, pageSize) => loadPersonalAnswerPage({ username, page, pageSize }),
+    (item) => item.answer_id, cancelled,
+  );
 }
 
-async function loadAllPersonalQuestionItems(username: string) {
-  const firstPage = await loadPersonalQuestionPage({ username, page: 1, pageSize: profileContentPageSize });
-  const items = [...firstPage.items];
-  let page = 2;
-  while (items.length < firstPage.count) {
-    const nextPage = await loadPersonalQuestionPage({ username, page, pageSize: profileContentPageSize });
-    if (!nextPage.items.length) break;
-    items.push(...nextPage.items);
-    page += 1;
-  }
-  return items;
-}
-
-async function loadAllPersonalAnswerItems(username: string) {
-  const firstPage = await loadPersonalAnswerPage({ username, page: 1, pageSize: profileContentPageSize });
-  const items = [...firstPage.items];
-  let page = 2;
-  while (items.length < firstPage.count) {
-    const nextPage = await loadPersonalAnswerPage({ username, page, pageSize: profileContentPageSize });
-    if (!nextPage.items.length) break;
-    items.push(...nextPage.items);
-    page += 1;
-  }
-  return items;
+async function publicCollections(username: string) {
+  return [await loadPersonalCollectionPage({ username, page: 1, pageSize: 6 })];
 }
 
 function CommentList({ items }: { items: PersonalCommentSummary[] }) {
@@ -1506,6 +1476,7 @@ function CollectionFolderManager({
       });
     void request
       .then(() => {
+        notifyBookmarks();
         setFolderQuickAction(null);
         setFolderQuickActionError('');
         onOpenFolder(page.currentId);
@@ -1554,11 +1525,6 @@ function CollectionFolderManager({
           ? [{ to: workCreateLink('/books/new?kind=typst', folder), icon: '' as const, label: 'Typst', typst: true }]
           : []),
         { to: workCreateLink('/books/new?kind=markdown', folder), icon: 'markdown' as IconName, label: 'Markdown' },
-      ];
-      const workCreateLinks = [
-        { to: workCreateLink('/questions/ask', folder), icon: 'question-circle' as IconName, label: t('profile.collections.createQuestion') },
-        { to: workCreateLink('/discussions/new', folder), icon: 'chat-square-text' as IconName, label: t('profile.collections.createDiscussion') },
-        { to: workCreateLink('/dynamics/new', folder), icon: 'lightning-charge' as IconName, label: t('profile.collections.createDynamic') },
       ];
       return (
         <div
@@ -1619,12 +1585,6 @@ function CollectionFolderManager({
                   </div>
                 ) : null}
               </div>
-              {workCreateLinks.map((link) => (
-                <Link role="menuitem" to={link.to} key={link.to} onClick={() => setContextMenu(null)}>
-                  <Icon name={link.icon} />
-                  {link.label}
-                </Link>
-              ))}
               <div className="collection-context-submenu">
                 <AnimateButton unstyled
                   type="button"
@@ -2705,6 +2665,7 @@ function AdvancedCollectionWorkspace({
         loadCollectionFolderPage({ username, folderId: collectionFolderPage.currentId })
           .then((page) => {
             setCollectionFolderPage(page);
+            notifyBookmarks();
             setCollectionBatchTargetFolderId(created.id);
             setCollectionMoveFolderName('');
             setCollectionMovePanelOpen(true);
@@ -2729,6 +2690,7 @@ function AdvancedCollectionWorkspace({
     void deleteCollectionFolder(folderId)
       .then(() => {
         setCollectionFolderNotice(t('profile.collections.notices.deleted'));
+        notifyBookmarks();
         refreshCollectionFolders(parentId);
       })
       .catch((deleteError) => {
@@ -2760,6 +2722,7 @@ function AdvancedCollectionWorkspace({
           name: folder.name,
           target: targetParent.name,
         }));
+        notifyBookmarks();
         refreshCollectionFolders(collectionFolderPage.currentId);
       })
       .catch((updateError) => {
@@ -2787,6 +2750,7 @@ function AdvancedCollectionWorkspace({
         setCollectionFolderNotice(workPostId && targetFolder?.systemKind === 'works-private'
           ? t('profile.collections.notices.movedPrivate', { target })
           : t('profile.collections.notices.moved', { target }));
+        notifyBookmarks();
         refreshCollectionFolders(collectionFolderPage.currentId);
       })
       .catch((moveError) => {
@@ -2879,6 +2843,7 @@ function AdvancedCollectionWorkspace({
           displayCount: selectedCount,
           target: targetFolder?.name || t('profile.collections.targetFolder'),
         }));
+        notifyBookmarks();
         refreshCollectionFolders(collectionFolderPage.currentId);
       })
       .catch((moveError) => {
@@ -3206,6 +3171,10 @@ function ProfileGraphPanel({
   const selected = selectedNode || layout.nodes[0] || null;
   const selectedID = selected?.id;
   const neighborIDs = useMemo(() => graphNeighborIDs(graph, selectedID), [graph, selectedID]);
+  const labels = useMemo(
+    () => graphLabels(layout.nodes, selectedID, neighborIDs),
+    [layout.nodes, selectedID, neighborIDs],
+  );
   const clampScale = (value: number) => Math.min(2.8, Math.max(0.45, value));
 
   const handleWheel = useCallback((event: globalThis.WheelEvent) => {
@@ -3318,11 +3287,19 @@ function ProfileGraphPanel({
                   event.stopPropagation();
                   onSelectNode(node);
                 }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    onSelectNode(node);
+                  }
+                }}
+                aria-label={node.label}
                 role="button"
                 tabIndex={0}
               >
+                <title>{node.label}</title>
                 <circle r={node.radius} />
-                <text y={node.radius + 15}>{node.label.slice(0, 18)}</text>
+                {labels.has(node.id) && <text y={node.radius + 15}>{labels.get(node.id)}</text>}
               </g>
             ))}
           </g>
@@ -3545,13 +3522,22 @@ function ProfilePage() {
   const [data, setData] = useState<ProfileData | null>(null);
   const [activeTab, setActiveTab] = useState<ProfileTab>(() => normalizeProfileTab(searchParams.get('tab')));
   const [editingProfile, setEditingProfile] = useState(false);
-  const [blogs, setBlogs] = useState<FeedItem[]>([]);
-  const [books, setBooks] = useState<FeedItem[]>([]);
-  const [discussions, setDiscussions] = useState<FeedItem[]>([]);
+  const blogSection = useContentSection(username, publicBlogs);
+  const bookSection = useContentSection(username, publicBooks);
+  const discussionSection = useContentSection(username, publicDiscussions);
+  const questionSection = useContentSection(username, authorQuestions);
+  const answerSection = useContentSection(username, authorAnswers);
+  const collectionSection = useContentSection(username, publicCollections);
+  const overview = [blogSection, discussionSection, questionSection, answerSection];
+  const unavailable = overview.filter((section) => section.state === 'error');
+  const blogs = blogSection.items;
+  const books = bookSection.items;
+  const discussions = discussionSection.items;
+  const [ownCollectionCount, setOwnCollectionCount] = useState<number>();
+  const collectionCount = ownCollectionCount ?? collectionSection.items[0]?.count ?? '—';
   const [tweets, setTweets] = useState<MastodonStatusSummary[]>([]);
   const [tweetNextMaxId, setTweetNextMaxId] = useState<string | null>(null);
   const [tweetProjectionState, setTweetProjectionState] = useState<TweetProjectionState>('idle');
-  const [collections, setCollections] = useState<FeedItem[]>([]);
   const [profileGraph, setProfileGraph] = useState<KnowledgeGraphResponse | null>(null);
   const [profileGraphLoading, setProfileGraphLoading] = useState(false);
   const [profileGraphError, setProfileGraphError] = useState('');
@@ -3652,33 +3638,10 @@ function ProfilePage() {
       setSelectedGraphNode(null);
       setEditingAbout(false);
       setEditingProfile(false);
-    void Promise.all([
-      loadPersonalUserInfo(username),
-      loadPersonalQATop(username),
-      loadAllPersonalQuestionItems(username),
-      loadAllPersonalAnswerItems(username),
-      loadPersonalCommentPage({ username, page: 1, pageSize: 5 }),
-      loadUserBadgeAwards(username),
-      loadAllContentFeedItems('blog', username),
-      loadAllContentFeedItems('book', username),
-      loadAllContentFeedItems('forum', username),
-      loadPersonalCollectionPage({ username, page: 1, pageSize: 6 }),
-    ])
-      .then(async ([user, qaTop, questionItems, answerItems, commentPage, badgePage, blogItems, bookFeedItems, discussionItems, collectionPage]) => {
+    void loadPersonalUserInfo(username)
+      .then(async (user) => {
         if (cancelled) return;
-        setData({
-          user,
-          qaTop,
-          questions: questionItems,
-          answers: answerItems,
-          comments: commentPage.items,
-          badges: badgePage.items,
-          collectionCount: collectionPage.count,
-        });
-        setBlogs(blogItems);
-        setBooks(bookFeedItems);
-        setDiscussions(discussionItems);
-        setCollections(collectionPage.items);
+        setData({ user });
         setFollowingProfile(user.is_follower);
         setProfileFollowCount(user.follow_count);
         setProfileFollowingCount(user.following_count);
@@ -4174,12 +4137,7 @@ function ProfilePage() {
   const blogItems = useMemo(() => blogs.filter((item) => item.type === 'blog'), [blogs]);
   const bookItems = useMemo(() => books.filter((item) => item.type === 'book' && isOriginalStyleBook(item)), [books]);
   const discussionItems = useMemo(() => discussions.filter((item) => item.type === 'discussion' || item.type === 'forum'), [discussions]);
-  const collectionItems = useMemo(() => collections, [collections]);
-  const qaItems = useMemo(() => ({
-    questions: data?.questions || [],
-    answers: data?.answers || [],
-    comments: data?.comments || [],
-  }), [data?.answers, data?.comments, data?.questions]);
+  const qaItems = { questions: questionSection.items, answers: answerSection.items };
   const timelineItems = useMemo<ProfileTimelineItem[]>(() => {
     const contentItems = [...blogItems, ...discussionItems].map((item) => {
       const type = profileTimelineType(item);
@@ -4494,15 +4452,15 @@ function ProfilePage() {
                           {tab === 'about'
                             ? data.user.about_html ? 1 : 0
                             : tab === 'overview'
-                            ? timelineItems.length
+                            ? overview.every((section) => section.state === 'ready') ? timelineItems.length : '—'
                             : tab === 'blog'
-                            ? blogItems.length
+                            ? blogSection.state === 'ready' ? blogItems.length : '—'
                             : tab === 'book'
-                              ? bookItems.length
+                              ? bookSection.state === 'ready' ? bookItems.length : '—'
                             : tab === 'tweet'
                               ? tweets.length
                             : tab === 'collection'
-                                    ? data.collectionCount
+                                    ? collectionCount
                                     : profileGraph?.nodes.length || 0}
                         </strong>
                       </AnimateTabsTrigger>
@@ -4538,9 +4496,12 @@ function ProfilePage() {
                     <>
                       <div className="panel-heading">
                         <span>{t('profile.tabs.overview')}</span>
-                        <strong>{timelineItems.length}</strong>
+                        <strong>{overview.every((section) => section.state === 'ready') ? timelineItems.length : '—'}</strong>
                       </div>
-                      <TimelineList items={timelineItems} />
+                      {unavailable.length > 0 && <AsyncState state="error" retry={() => unavailable.forEach((section) => section.retry())} />}
+                      {timelineItems.length || overview.every((section) => section.state === 'ready')
+                        ? <TimelineList items={timelineItems} />
+                        : !unavailable.length && <LoadingState variant="compact" />}
                     </>
                   ) : null}
 
@@ -4548,9 +4509,9 @@ function ProfilePage() {
                     <>
                       <div className="panel-heading">
                         <span>{blogTitle}</span>
-                        <strong>{blogItems.length}</strong>
+                        <strong>{blogSection.state === 'ready' ? blogItems.length : '—'}</strong>
                       </div>
-                      <BlogList items={blogItems} />
+                      {blogSection.state === 'ready' ? <BlogList items={blogItems} /> : <AsyncState state={blogSection.state} retry={blogSection.retry} />}
                     </>
                   ) : null}
 
@@ -4558,9 +4519,9 @@ function ProfilePage() {
                     <>
                       <div className="panel-heading">
                         <span>{bookTitle}</span>
-                        <strong>{bookItems.length}</strong>
+                        <strong>{bookSection.state === 'ready' ? bookItems.length : '—'}</strong>
                       </div>
-                      <BookList items={bookItems} />
+                      {bookSection.state === 'ready' ? <BookList items={bookItems} /> : <AsyncState state={bookSection.state} retry={bookSection.retry} />}
                     </>
                   ) : null}
 
@@ -4597,18 +4558,19 @@ function ProfilePage() {
                       {!isOwnProfile && (
                         <div className="panel-heading">
                           <span>{t('profile.recentCollections')}</span>
-                          <strong>{data.collectionCount}</strong>
+                          <strong>{collectionCount}</strong>
                         </div>
                       )}
                       {isOwnProfile ? (
                         <CollectionFolderWorkspace
                           username={username}
                           active={activeTab === 'collection' && isOwnProfile}
-                          onCount={total => setData(current => current && current.collectionCount !== total
-                            ? { ...current, collectionCount: total } : current)}
+                          onCount={setOwnCollectionCount}
                         />
                       ) : (
-                        <CollectionList items={collections} />
+                        collectionSection.state === 'ready'
+                          ? <CollectionList items={collectionSection.items[0]?.items || []} />
+                          : <AsyncState state={collectionSection.state} retry={collectionSection.retry} />
                       )}
                     </>
                   ) : null}
@@ -4652,4 +4614,8 @@ function ProfilePage() {
   );
 }
 
-export default ProfilePage;
+export default function AccountScopedProfilePage() {
+  const account = useAccountKey();
+  const { username } = useParams();
+  return <ProfilePage key={JSON.stringify([account, username])} />;
+}

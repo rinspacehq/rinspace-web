@@ -18,6 +18,8 @@
     "content": "内容"
   },
   "directory": {
+    "loadMore": "加载更多",
+    "retry": "重试",
     "sort": "目录排序",
     "noResults": "无结果",
     "modes": {
@@ -116,22 +118,20 @@
     "tag": {
       "documentTitle": "标签 - 芥子环",
       "governanceTitle": "知识目录",
-      "governanceDescription": "按语义父级浏览，并集中处理未分类、待审阅与仓库异常。",
-      "create": "创建 Tag",
-      "maintenanceViews": "知识维护视图",
+      "create": "创建标签",
+      "maintenanceViews": "筛选与维护",
       "views": {
         "all": "全部知识",
         "unclassified": "未分类",
         "review": "待审阅",
         "repository": "仓库健康"
       },
-      "parentId": "父 Tag ID",
+      "parentId": "上级标签编号",
       "parentPlaceholder": "例如 42",
       "browse": "浏览",
       "clear": "清除",
-      "browsingParent": "正在浏览 Tag #{{id}} 的直接子级",
-      "emptyView": "此视图暂无 Tag",
-      "usageMissing": "尚未填写使用范围。",
+      "browsingParent": "标签 #{{id}} 的下级标签",
+      "emptyView": "此视图暂无标签",
       "repository": "仓库 {{state}}",
       "parent": "父级 #{{id}}",
       "unclassified": "未分类",
@@ -162,9 +162,6 @@
       "documentTitle": "搜索 - 芥子环",
       "queryDocumentTitle": "{{query}} - 搜索 - 芥子环",
       "heading": "搜索",
-      "resultCount_one": "{{displayCount}} 条结果",
-      "resultCount_other": "{{displayCount}} 条结果",
-      "enterKeywords": "输入关键词",
       "placeholder": "搜索",
       "submit": "搜索",
       "typesLabel": "搜索类型",

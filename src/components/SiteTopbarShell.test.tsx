@@ -416,6 +416,17 @@ describe("SiteTopbarHost", () => {
     ).toBeTruthy();
   }, 10000);
 
+  it("activates the anonymous shell on a direct login hash", async () => {
+    render(
+      <MemoryRouter initialEntries={["/a/42#login"]}>
+        <ThemeProvider>
+          <SiteTopbarHost><main>Article</main></SiteTopbarHost>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole("textbox", { name: "手机号" }, { timeout: 5000 })).toBeTruthy();
+  });
+
   it("opens login from an in-page request without replacing the reading URL", async () => {
     const { container } = renderHostedTopbar();
 

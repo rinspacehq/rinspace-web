@@ -1,5 +1,7 @@
 {
   "library": {
+    "emptyShelf": "书架上还没有书",
+    "missing": "这个收藏夹已删除或不存在。",
     "signIn": "登录后查看收藏",
     "searchType": "搜索标题、作者、标签",
     "all": "全部收藏",

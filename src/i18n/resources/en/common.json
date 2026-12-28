@@ -1,5 +1,7 @@
 {
   "library": {
+    "emptyShelf": "No books on your shelf yet",
+    "missing": "This folder no longer exists.",
     "signIn": "Sign in to see your bookmarks",
     "searchType": "Search titles, authors and tags",
     "all": "All bookmarks",

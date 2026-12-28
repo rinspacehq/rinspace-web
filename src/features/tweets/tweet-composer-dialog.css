@@ -38,3 +38,41 @@
   color: var(--accent, #466b88);
   font-weight: 700;
 }
+
+/* Page families set text-field dimensions on inputs in the document, including portals. */
+.rin-tweet-dialog .rin-tweet-composer input[type="checkbox"] {
+  flex: 0 0 1.0625rem;
+  width: 1.0625rem;
+  height: 1.0625rem;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--rin-composer-accent);
+}
+
+.rin-tweet-dialog .rin-tweet-composer__toggle,
+.rin-tweet-dialog .rin-tweet-composer__poll-settings label:has(input[type="checkbox"]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (width <= 640px) {
+  .rin-tweet-dialog .rin-tweet-composer__settings {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rin-tweet-dialog .rin-tweet-composer__settings label:not(.rin-tweet-composer__toggle) {
+    min-width: 0;
+  }
+
+  .rin-tweet-dialog .rin-tweet-composer__toggle {
+    grid-column: 1 / -1;
+    padding: 0;
+  }
+}

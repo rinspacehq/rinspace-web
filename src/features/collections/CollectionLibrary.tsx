@@ -21,6 +21,7 @@ import { loadCollectionFolderPage } from '@/services/domains/identity';
 import type { CollectionFolderPage } from '@/services/contracts';
 import { requestAuthDialog } from '@/utils/authDialog';
 import { contentPath } from '@/utils/routes';
+import { useReadingPlaces } from './useReadingPlaces';
 import { collectionPath, readingPlace, resumeBook } from './collectionState';
 import { useBookmarkActions, useBookmarkOwner, useBookmarkUpdates } from './useBookmarks';
 import './library.css';
@@ -66,6 +67,7 @@ export default function CollectionLibrary(props: Props) {
 function LibraryView({ only, profile = false, onManage, onCount, owner }: Props & { owner?: string }) {
   const { t } = useTranslation('common');
   const [params, setParams] = useSearchParams();
+  useReadingPlaces(owner);
   const storage = owner ? 'rinspace:collection-view:' + owner + (only ? ':' + only : '') : '';
   const [local, setLocal] = useState(() => {
     try {
@@ -79,7 +81,8 @@ function LibraryView({ only, profile = false, onManage, onCount, owner }: Props 
   const [input, setInput] = useState(query);
   const [result, setResult] = useState<CollectionFolderPage>();
   const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<'missing' | 'error'>();
+  const failed = !!failure;
   const [creating, setCreating] = useState(false);
   const [revision, refresh] = useState(0);
   const drawer = useRef<HTMLDialogElement>(null);
@@ -136,7 +139,7 @@ function LibraryView({ only, profile = false, onManage, onCount, owner }: Props 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
-    setFailed(false);
+    setFailure(undefined);
     void loadCollectionFolderPage({
       view: 'library',
       folderId: folder,
@@ -151,7 +154,7 @@ function LibraryView({ only, profile = false, onManage, onCount, owner }: Props 
         if (controller.signal.aborted) return;
         if (!data.canManage || (owner && data.ownerUid !== owner)) {
           setResult(undefined);
-          setFailed(true);
+          setFailure('error');
           return;
         }
         if (!data.items.length && page > 1 && data.count <= (page - 1) * pageSize) {
@@ -161,8 +164,11 @@ function LibraryView({ only, profile = false, onManage, onCount, owner }: Props 
         setResult(data);
         countRef.current?.(data.totalCount ?? data.count);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true);
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        const missing = folder && error instanceof Error && 'status' in error &&
+          (error.status === 400 || error.status === 404) && error.message === 'folder not found';
+        setFailure(missing ? 'missing' : 'error');
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -313,7 +319,7 @@ function LibraryView({ only, profile = false, onManage, onCount, owner }: Props 
         </div>
         <div className="library-head">
           <small>{t('library.public')}</small>
-          <small>{loading ? t('library.loading') : t('library.count', { count: data?.count ?? 0 })}</small>
+          {!failed && <small>{loading ? t('library.loading') : t('library.count', { count: data?.count ?? 0 })}</small>}
         </div>
         {folder && input && (
           <button type="button" onClick={() => change({ folder: '', kind: '', query: input })}>
@@ -323,10 +329,14 @@ function LibraryView({ only, profile = false, onManage, onCount, owner }: Props 
         <div aria-busy={loading} className="library-rows">
           {failed ? (
             <div role="alert">
-              {t('library.error')}{' '}
-              <button type="button" onClick={() => refresh((v) => v + 1)}>
-                {t('library.retry')}
-              </button>
+              {failure === 'missing' ? t('library.missing') : (
+                <>
+                  {t('library.error')}{' '}
+                  <button type="button" onClick={() => refresh((v) => v + 1)}>
+                    {t('library.retry')}
+                  </button>
+                </>
+              )}
               {folder && (
                 <button type="button" onClick={() => select()}>
                   {t('library.all')}
@@ -335,7 +345,7 @@ function LibraryView({ only, profile = false, onManage, onCount, owner }: Props 
             </div>
           ) : !data ? null : !data.items.length ? (
             <div className="library-empty">
-              {t(query || kind ? 'library.none' : 'library.empty')}
+              {t(!query && bookView ? 'library.emptyShelf' : query || kind ? 'library.none' : 'library.empty')}
               {(query || (!only && kind)) && (
                 <button type="button" onClick={() => select(folder)}>
                   {t('library.clear')}

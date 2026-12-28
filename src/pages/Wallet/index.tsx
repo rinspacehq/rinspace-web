@@ -19,7 +19,7 @@ import SiteTopbar from '@/components/SiteTopbarShell';
 import { useFeatureTranslation } from '@/i18n/useFeatureTranslation';
 import { requestAuthDialog } from '@/utils/authDialog';
 import { appealWalletCase, cancelWalletRefund, createWalletPaymentSession, createWalletRecharge, exportWalletStatementArchive, exportWalletStatements, loadWalletCases, loadWalletOperation, loadWalletPolicy, loadWalletStatements, loadWalletSummary, requestWalletRefund, statementTypes, WalletCommandError, WalletReadError, type StatementType } from '@/features/wallet/api';
-import { formatFenAsYuan, parseYuanToFen } from '@/features/wallet/amount';
+import { formatFenAsYuan, parseYuanToFen, rechargeShangong } from '@/features/wallet/amount';
 import { useWalletSession } from '@/features/wallet/useWalletSession';
 import { walletOperationCompleted, type WalletBalance, type WalletCasePage, type WalletCaseSummary, type WalletSummary } from '@/features/wallet/response';
 import type { WalletTransaction, WalletTransactionArchive, WalletTransactionPage } from '@/features/wallet/statementResponse';
@@ -111,13 +111,38 @@ function Recharge({uid,returnedOperation}:{uid:string;returnedOperation:string})
   const attempt=useRef<RechargeAttempt|null>(restored.current);
   useEffect(()=>{const controller=new AbortController();const timeout=window.setTimeout(()=>controller.abort(),15000);let active=true;void Promise.all([loadWalletPolicy(controller.signal),loadWalletSummary(controller.signal)]).then(([policy,summary])=>{if(active)setState({key,status:'ready',data:{policy,summary}})}).catch((error:unknown)=>{if(active)setState({key,status:'error',error})});return()=>{active=false;clearTimeout(timeout);controller.abort()};},[key]);
   const ready=state.key===key&&state.status==='ready'?state.data:null;
-  const submit=async()=>{if(!ready||busy)return;setNotice('');let fen:bigint;try{fen=parseYuanToFen(yuan);const minimum=BigInt(ready.policy.recharge.minimum_fen||'0'),step=BigInt(ready.policy.recharge.step_fen||'0'),remaining=BigInt(ready.summary.quota.remaining_fen);if(!ready.policy.recharge.enabled||fen<minimum||step<=0n||(fen-minimum)%step!==0n||fen>remaining)throw new Error();}catch{setNotice(t('rechargeInvalid'));return}const agreement=ready.policy.recharge.agreement_version;if(!agreement){setNotice(t('rechargeFailed'));return}const signature=JSON.stringify([fen.toString(),ready.policy.policy_version,agreement]);if(attempt.current?.signature!==signature)attempt.current={signature,rechargeKey:crypto.randomUUID(),sessionKey:crypto.randomUUID(),yuan,createdAt:Date.now()};saveRechargeAttempt(uid,attempt.current);setBusy(true);const controller=new AbortController();try{const operation=attempt.current.operationID?{operation_id:attempt.current.operationID}:await createWalletRecharge(uid,attempt.current.rechargeKey,fen.toString(),ready.policy.policy_version,agreement,controller.signal);attempt.current.operationID=operation.operation_id;saveRechargeAttempt(uid,attempt.current);const payment=await createWalletPaymentSession(uid,attempt.current.sessionKey,operation.operation_id,controller.signal);setNotice(t('rechargeRedirect'));submitWalletPayHTML(payment.pay_html);}catch(error:unknown){const code=error instanceof WalletCommandError?error.code:'';if(code==='RESULT_UNKNOWN'){setNotice(t('rechargeUnknown'));}else{attempt.current=null;clearRechargeAttempt();if(code==='VERSION_CONFLICT')setNotice(t('rechargeExpired'));else if(code==='RATE_LIMITED')setNotice(t('rechargePendingLimit'));else if(code==='CONFIRMATION_STALE'){setNotice(t('rechargePolicyChanged'));setRevision(value=>value+1);}else setNotice(t('rechargeFailed'));}}finally{setBusy(false)}};
+  const policy = ready?.policy.recharge;
+  const minimum = BigInt(policy?.minimum_fen || '0');
+  const step = BigInt(policy?.step_fen || '0');
+  const remaining = BigInt(ready?.summary.quota.remaining_fen || '0');
+  const quote = (() => {
+    if (!policy?.enabled || !yuan || !step) return null;
+    try {
+      const fen = parseYuanToFen(yuan);
+      if (fen < minimum || (fen - minimum) % step !== 0n || fen > remaining) return null;
+      return { fen, quantity: rechargeShangong(fen).toString() };
+    } catch {
+      return null;
+    }
+  })();
+  const submit=async()=>{if(!ready||busy||!quote)return;setNotice('');const {fen}=quote;const agreement=ready.policy.recharge.agreement_version;if(!agreement){setNotice(t('rechargeFailed'));return}const signature=JSON.stringify([fen.toString(),ready.policy.policy_version,agreement]);if(attempt.current?.signature!==signature)attempt.current={signature,rechargeKey:crypto.randomUUID(),sessionKey:crypto.randomUUID(),yuan,createdAt:Date.now()};saveRechargeAttempt(uid,attempt.current);setBusy(true);const controller=new AbortController();try{const operation=attempt.current.operationID?{operation_id:attempt.current.operationID}:await createWalletRecharge(uid,attempt.current.rechargeKey,fen.toString(),ready.policy.policy_version,agreement,controller.signal);attempt.current.operationID=operation.operation_id;saveRechargeAttempt(uid,attempt.current);const payment=await createWalletPaymentSession(uid,attempt.current.sessionKey,operation.operation_id,controller.signal);setNotice(t('rechargeRedirect'));submitWalletPayHTML(payment.pay_html);}catch(error:unknown){const code=error instanceof WalletCommandError?error.code:'';if(code==='RESULT_UNKNOWN'){setNotice(t('rechargeUnknown'));}else{attempt.current=null;clearRechargeAttempt();if(code==='VERSION_CONFLICT')setNotice(t('rechargeExpired'));else if(code==='RATE_LIMITED')setNotice(t('rechargePendingLimit'));else if(code==='CONFIRMATION_STALE'){setNotice(t('rechargePolicyChanged'));setRevision(value=>value+1);}else setNotice(t('rechargeFailed'));}}finally{setBusy(false)}};
   return <section className="wallet-recharge-stage">
     {state.key!==key||state.status==='loading'?<section className="wallet-notice"><p role="status">{t('loading')}</p></section>:state.status==='error'?<ReadFailure error={state.error} retry={()=>setRevision(value=>value+1)}/>:!ready?.policy.recharge.enabled?<section className="wallet-notice"><h2>{t('notOpen')}</h2><p>{t('rechargeUnavailableHelp')}</p><Button disabled>{t('views.recharge')}</Button></section>:<section className="wallet-notice wallet-recharge-form"><h2>{t('rechargeTitle')}</h2>
       {returnedOperation?<div className="wallet-return-notice" role="status"><strong>{t('rechargeReturnTitle')}</strong><p>{t('rechargeReturnHelp')}</p><Link to="/wallet?view=statements">{t('views.statements')}</Link></div>:null}
-      <label>{t('rechargeAmount')}<span className="wallet-money-input"><b>¥</b><input inputMode="decimal" autoComplete="off" value={yuan} onChange={event=>setYuan(event.target.value)} disabled={busy}/></span></label>
-      <p>{t('rechargeDailyRemaining',{amount:formatFenAsYuan(BigInt(ready.summary.quota.remaining_fen))})}</p><p>{t('rechargeAgreement')}</p>
-      <Button onClick={()=>void submit()} disabled={busy||!yuan}>{busy?t('rechargeSubmitting'):t('rechargeSubmit')}</Button>{notice?<p role="status">{notice}</p>:null}
+      <label>{t('rechargeAmount')}<span className="wallet-money-input"><b>¥</b><input inputMode="decimal" autoComplete="off" value={yuan} aria-describedby="recharge-quote" aria-invalid={Boolean(yuan && !quote)} onChange={event=>{setNotice('');setYuan(event.target.value)}} disabled={busy}/></span></label>
+      <div className="wallet-quote">
+        <strong id="recharge-quote" aria-live="polite">
+          {quote ? t('rechargePreview', { quantity: quote.quantity }) : yuan ? t('rechargeInvalid') : t('rechargeRate', { quantity: rechargeShangong(100n).toString() })}
+        </strong>
+        <details>
+          <summary>{t('rechargeRules')}</summary>
+          <p>{t('rechargeRate', { quantity: rechargeShangong(100n).toString() })}</p>
+          <p>{t('rechargeLimits', { minimum: formatFenAsYuan(minimum), step: formatFenAsYuan(step) })}</p>
+        </details>
+      </div>
+      <p>{t('rechargeDailyRemaining',{amount:formatFenAsYuan(remaining)})}</p>
+      <p>{t('rechargeAgreement')}</p>
+      <Button onClick={()=>void submit()} disabled={busy||!quote}>{busy?t('rechargeSubmitting'):t('rechargeSubmit')}</Button>{notice?<p role="status">{notice}</p>:null}
     </section>}
   </section>;
 }
@@ -256,9 +281,13 @@ function TransactionList({ items, uid, reset }: {
           <time dateTime={operation.created_at}>{date.format(new Date(operation.created_at))}</time>
         </div>
       </div>
-      <div className="wallet-transaction-value">
-        <strong>{posted && (incoming ? '+' : '−')}{item.quantity} <small>{t(item.unit === 'SG' ? 'ordinary' : 'bound')}</small></strong>
-        {perspective === 'conversion' && <span>→ {item.received_quantity} {t('ordinary')}</span>}
+      <div className="wallet-transaction-value" data-posted={posted}>
+        {posted ? (
+          <strong>{incoming ? '+' : '−'}{item.quantity} <small>{t(item.unit === 'SG' ? 'ordinary' : 'bound')}</small></strong>
+        ) : (
+          <span className="wallet-requested">{t('requestedQuantity', { quantity: item.quantity, unit: t(item.unit === 'SG' ? 'ordinary' : 'bound') })}</span>
+        )}
+        {posted && perspective === 'conversion' && <span>→ {item.received_quantity} {t('ordinary')}</span>}
         <span className="wallet-state">{t(statementStateKey(item))}</span>
       </div>
       {reset && <>

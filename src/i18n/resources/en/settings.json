@@ -111,6 +111,8 @@
     "cleanupPending": "Linked runtimes still cleaning up",
     "revoked": "Revoked",
     "devices": {
+      "collapse": "Show fewer devices",
+      "expand": "Show all devices ({{total}})",
       "heading": "Browser devices",
       "detail": "Each device has an independent session. Signing out one device leaves other devices and personal SSH, PAT, and OAuth credentials active.",
       "listLabel": "Browser device list",

@@ -29,6 +29,7 @@
     "unknown": "Unknown"
   },
   "objects": {
+    "wallet": "Wallet",
     "question": "Question",
     "answer": "Answer",
     "comment": "Comment",
@@ -333,9 +334,6 @@
       "moreBookmarkActions": "More bookmark actions",
       "deselectBookmark": "Deselect bookmark",
       "selectBookmark": "Select bookmark",
-      "createQuestion": "New question",
-      "createDiscussion": "New discussion",
-      "createDynamic": "New update",
       "createBlog": "New article",
       "createBook": "New book",
       "rename": "Rename",
@@ -394,7 +392,6 @@
     "publicProfile": "Public profile",
     "settings": "Settings",
     "notifications": "Notifications",
-    "ledgerEyebrow": "Personal ledger",
     "ledgerTitle": "Bookmarks, follows, and votes",
     "collections": "Bookmarks",
     "following": "Following",
@@ -439,15 +436,16 @@
     }
   },
   "badges": {
+    "originalCommenter": "Joined the discussion",
+    "commenter": "Commenter",
+    "historical": "Past honors",
     "title": "Badges",
     "wall": "Hall of honor",
-    "badgeCount_one": "{{displayCount}} badge",
-    "badgeCount_other": "{{displayCount}} badges",
     "statsLabel": "Badge statistics",
     "groups": "Groups",
     "badges": "Badges",
     "awards": "Awards",
-    "available": "Available badges",
+    "available": "Badge directory",
     "notifications": "Notifications",
     "empty": "No public badge configuration yet.",
     "current": "Current badge",
@@ -481,6 +479,7 @@
     "realm": "Realm"
   },
   "notifications": {
+    "markSection": "Mark all in {{section}} read",
     "title": "Notifications",
     "center": "Message center",
     "unread_one": "{{displayCount}} unread",
@@ -561,6 +560,9 @@
     }
   },
   "activity": {
+    "type": "Content type",
+    "invalid": "Enter a supported Rinspace link or a numeric ID.",
+    "lookup": "Link or ID",
     "titleSuffix": "Activity timeline",
     "kicker": "Activity",
     "eventCount_one": "{{displayCount}} event",

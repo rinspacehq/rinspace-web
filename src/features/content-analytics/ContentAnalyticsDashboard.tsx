@@ -32,8 +32,6 @@ const chartMetrics: Array<{ key: MetricKey; color: string }> = [
   { key: 'newFollowers', color: '#2f7d65' },
 ];
 
-const chartWidth = 960;
-const chartHeight = 360;
 const chartPadding = { top: 22, right: 24, bottom: 46, left: 58 };
 
 type ContentAnalyticsDashboardProps = {
@@ -94,6 +92,22 @@ export default function ContentAnalyticsDashboard({
   const [visibleMetrics, setVisibleMetrics] = useState<Set<MetricKey>>(() => new Set(chartMetrics.map((metric) => metric.key)));
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const [chartWidth, setChartWidth] = useState(960);
+  const chartHeight = Math.min(360, Math.max(220, chartWidth / 2));
+
+  useEffect(() => {
+    const chart = svgRef.current;
+    if (!chart) return;
+    const measure = () => {
+      const width = Math.floor(chart.getBoundingClientRect().width);
+      if (width) setChartWidth(Math.max(200, width));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(chart);
+    return () => observer.disconnect();
+  }, [loading, error]);
 
   useEffect(() => {
     let cancelled = false;
@@ -188,7 +202,9 @@ export default function ContentAnalyticsDashboard({
   const plotHeight = chartHeight - chartPadding.top - chartPadding.bottom;
   const x = (index: number) => chartPadding.left + ((points.length <= 1 ? 0 : index / (points.length - 1)) * plotWidth);
   const y = (value: number) => chartPadding.top + (((maximum - value) / (maximum - minimum)) * plotHeight);
-  const xLabelStep = points.length <= 12 ? 1 : Math.ceil(points.length / 7);
+  const tickCount = Math.min(points.length, Math.max(2, Math.floor(plotWidth / 58) + 1));
+  const dateTicks = new Set(Array.from({ length: tickCount }, (_, index) =>
+    Math.round(index * (points.length - 1) / Math.max(1, tickCount - 1))));
   const hovered = hoveredIndex === null ? null : points[hoveredIndex];
 
   const toggleMetric = (metric: MetricKey) => {
@@ -271,8 +287,24 @@ export default function ContentAnalyticsDashboard({
             viewBox={`0 0 ${chartWidth} ${chartHeight}`}
             role="img"
             aria-labelledby="creator-chart-title creator-chart-description"
+            tabIndex={0}
+            onPointerDown={handlePointer}
             onPointerMove={handlePointer}
-            onPointerLeave={() => setHoveredIndex(null)}
+            onPointerLeave={(event) => { if (event.pointerType !== 'touch') setHoveredIndex(null); }}
+            onBlur={() => setHoveredIndex(null)}
+            onKeyDown={(event) => {
+              if (!points.length) return;
+              const last = points.length - 1;
+              switch (event.key) {
+                case 'Home': setHoveredIndex(0); break;
+                case 'End': setHoveredIndex(last); break;
+                case 'ArrowLeft': setHoveredIndex(Math.max(0, (hoveredIndex ?? points.length) - 1)); break;
+                case 'ArrowRight': setHoveredIndex(Math.min(last, (hoveredIndex ?? -1) + 1)); break;
+                case 'Escape': setHoveredIndex(null); break;
+                default: return;
+              }
+              event.preventDefault();
+            }}
           >
             <title id="creator-chart-title">{t('analytics.chart.title')}</title>
             <desc id="creator-chart-description">{t('analytics.chart.description')}</desc>
@@ -284,7 +316,7 @@ export default function ContentAnalyticsDashboard({
             ))}
             <line className="creator-chart-axis" x1={chartPadding.left} x2={chartWidth - chartPadding.right} y1={y(0)} y2={y(0)} />
             {points.map((point, index) => (
-              index % xLabelStep === 0 || index === points.length - 1
+              dateTicks.has(index)
                 ? <text className="creator-chart-x-label" x={x(index)} y={chartHeight - 16} key={point.key}>{creatorAnalyticsPointLabel(locale, granularity, point.key)}</text>
                 : null
             ))}
@@ -314,7 +346,7 @@ export default function ContentAnalyticsDashboard({
             ) : null}
           </svg>
           {hovered && hoveredIndex !== null ? (
-            <div className="creator-chart-tooltip" style={{ left: `${(x(hoveredIndex) / chartWidth) * 100}%` }}>
+            <div className="creator-chart-tooltip" aria-live="polite" style={{ left: `clamp(5rem, ${(x(hoveredIndex) / chartWidth) * 100}%, 100% - 5rem)` }}>
               <strong>{hovered.key}</strong>
               {visible.map((metric) => (
                 <span key={metric.key}>

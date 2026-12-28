@@ -44,6 +44,7 @@ describe('private wallet page', () => {
   ] });
   mount();
   const pending = await screen.findByText('Charge unconfirmed');
+  expect(pending.closest('li')?.textContent).toContain('Requested 17');
   expect(pending.closest('li')?.textContent).not.toContain('−17');
   expect(screen.getByText('Completed').closest('li')?.textContent).toContain('−42');
   expect(loadWalletStatements).toHaveBeenCalledWith('all', '', '', '', expect.any(AbortSignal), 5);
@@ -82,7 +83,14 @@ describe('private wallet page', () => {
   vi.mocked(loadWalletPolicy).mockResolvedValue({policy_version:'7',recharge:{enabled:true,fen_per_shangong:'10',daily_limit_fen:'100000',minimum_fen:'100',step_fen:'100',agreement_version:'3'},tip:{enabled:false},conversion:{enabled:false,bound_group:'10',ordinary_group:'7'}});
   vi.mocked(createWalletRecharge).mockResolvedValue(operation);vi.mocked(createWalletPaymentSession).mockResolvedValue({operation:{...operation,state:'PAYABLE',version:'2'},payment_deadline:'2026-09-20T08:15:00Z',pay_html:'<!doctype html><form id="alipay-page-pay"></form>'});
   const target={open:vi.fn(),write:vi.fn(),close:vi.fn()};vi.spyOn(window,'open').mockReturnValue({document:target} as unknown as Window);
-  mount('/wallet?view=recharge');await screen.findByText('Top up with Alipay');const input=screen.getByRole('textbox') as HTMLInputElement;expect(input.value).toBe('');fireEvent.change(input,{target:{value:'25'}});fireEvent.click(screen.getByRole('button',{name:'Continue to Alipay'}));
+  mount('/wallet?view=recharge');await screen.findByText('Top up with Alipay');const input=screen.getByRole('textbox') as HTMLInputElement;expect(input.value).toBe('');
+  fireEvent.change(input,{target:{value:'0.01'}});
+  expect(input.getAttribute('aria-invalid')).toBe('true');
+  expect((screen.getByRole('button',{name:'Continue to Alipay'}) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(input,{target:{value:'10'}});
+  expect(screen.getByText('You will receive 100 Shangong')).toBeTruthy();
+  expect(createWalletRecharge).not.toHaveBeenCalled();
+  fireEvent.change(input,{target:{value:'25'}});fireEvent.click(screen.getByRole('button',{name:'Continue to Alipay'}));
   await waitFor(()=>expect(createWalletRecharge).toHaveBeenCalledWith('user-a',expect.any(String),'2500','7','3',expect.any(AbortSignal)));
  await waitFor(()=>expect(createWalletPaymentSession).toHaveBeenCalledWith('user-a',expect.any(String),operation.operation_id,expect.any(AbortSignal)));expect(target.write).toHaveBeenCalledWith(expect.stringContaining('alipay-page-pay'));
  });

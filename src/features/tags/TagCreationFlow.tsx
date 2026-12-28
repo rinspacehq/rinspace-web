@@ -1,4 +1,5 @@
-import { AnimateButton, Dialog, DialogContent, Icon } from 'components/ui';
+import { Button } from '@/components/ui/compat';
+import { Dialog, DialogContent, Icon } from 'components/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import TagPicker from '@/components/TagPicker';
@@ -187,7 +188,7 @@ export default function TagCreationFlow({
         <div className="tag-creation-flow__body">
           <label><span>{t('tagCreation.name')}</span><input autoFocus value={name} maxLength={256} onChange={(event) => setName(event.currentTarget.value)} /></label>
           <label><span>{t('tagCreation.usageContext')}</span><textarea value={scope} maxLength={2000} placeholder={t('tagCreation.usageContextPlaceholder')} onChange={(event) => setScope(event.currentTarget.value)} /></label>
-          <div>
+          <div className="tag-creation-flow__parents">
             <span>{t('tagCreation.parentTagsOptional')}</span>
             <TagPicker value={parents} onChange={setParents} selectedLabels={labels} onSelectedLabelsChange={setLabels} createMode="none" valueMode="id" ariaLabel={t('tagCreation.searchParentTags')} />
           </div>
@@ -200,8 +201,9 @@ export default function TagCreationFlow({
           <div className="tag-creation-flow__status" role="status" aria-live="polite">{message ? t(`tagCreation.status.${message}`) : ''}</div>
         </div>
         <footer>
-          <AnimateButton unstyled type="button" onClick={() => void submit()} disabled={!name.trim() || !scope.trim() || state === 'submitting' || state === 'pending' || state === 'activating' || (state === 'failed' && retryable && Boolean(operationId))}><Icon name="plus-circle" />{state === 'submitting' ? t('tagCreation.creatingAction') : t('tagCreation.createAction')}</AnimateButton>
-          {state === 'failed' && operationId ? <AnimateButton unstyled type="button" onClick={() => void retry()}><Icon name="arrow-clockwise" />{t('tagCreation.retry')}</AnimateButton> : null}
+          <Button type="button" onClick={() => onOpenChange(false)}>{t('tagCreation.cancel')}</Button>
+          <Button variant="primary" type="button" onClick={() => void submit()} disabled={!name.trim() || !scope.trim() || state === 'submitting' || state === 'pending' || state === 'activating' || (state === 'failed' && retryable && Boolean(operationId))}><Icon name="plus-circle" />{state === 'submitting' ? t('tagCreation.creatingAction') : t('tagCreation.createAction')}</Button>
+          {state === 'failed' && operationId ? <Button type="button" onClick={() => void retry()}><Icon name="arrow-clockwise" />{t('tagCreation.retry')}</Button> : null}
         </footer>
       </DialogContent>
     </Dialog>

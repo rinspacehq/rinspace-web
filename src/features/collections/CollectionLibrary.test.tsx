@@ -9,7 +9,7 @@ import {
 } from '@/services/domains/identity';
 import type { CollectionFolderPage, FeedItem } from '@/services/contracts';
 import CollectionLibrary from './CollectionLibrary';
-import { notifyBookmarks, readingPlace, rememberReadingPlace, resumeBook } from './collectionState';
+import { bookmarkChannel, notifyBookmarks, readingPlace, rememberReadingPlace, resumeBook } from './collectionState';
 import { useBookmarkActions, useSavedPosts } from './useBookmarks';
 
 vi.mock('@/services/domains/identity', () => ({
@@ -243,6 +243,49 @@ describe('collection library', () => {
       expect(screen.queryByLabelText('筛选类型')).toBeNull();
     },
   );
+
+  it('revalidates the same filtered folder when another tab saves a work', async () => {
+    const url = '/@reader?tab=collection&library=' + encodeURIComponent('folder=2&order=title&query=Topology');
+    render(<MemoryRouter initialEntries={[url]}><CollectionLibrary profile /></MemoryRouter>);
+    await screen.findByText('Topology');
+    vi.mocked(loadCollectionFolderPage).mockResolvedValue({ ...result, items: [], count: 0 });
+    fireEvent(window, new StorageEvent('storage', { key: 'rin:collection-changed', newValue: '1' }));
+    await screen.findByText('没有匹配的收藏');
+    expect(loadCollectionFolderPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ folderId: '2', order: 'title', query: 'Topology' }),
+    );
+  });
+
+  it('broadcasts an invalidation without sending private content or writing to a full store', () => {
+    const channel = bookmarkChannel();
+    if (!channel) throw new Error('BroadcastChannel required for this test');
+    const send = vi.spyOn(channel, 'postMessage').mockImplementation(() => {});
+    const store = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    });
+    try {
+      notifyBookmarks({ id: '102', active: true });
+      expect(send).toHaveBeenCalledWith(null);
+      expect(store).not.toHaveBeenCalled();
+    } finally {
+      store.mockRestore();
+      send.mockRestore();
+    }
+  });
+
+  it('offers navigation instead of retry for a missing folder', async () => {
+    vi.mocked(loadCollectionFolderPage).mockRejectedValueOnce(Object.assign(new Error('folder not found'), { status: 400 }));
+    render(
+      <MemoryRouter initialEntries={['/@reader?tab=collection&library=folder%3D2']}>
+        <CollectionLibrary profile />
+      </MemoryRouter>,
+    );
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('这个收藏夹已删除或不存在');
+    expect(within(alert).queryByText('重试')).toBeNull();
+    fireEvent.click(within(alert).getByText('全部收藏'));
+    expect(await screen.findByText('Topology')).toBeTruthy();
+  });
 
   it('does not request the private shelf as a guest', () => {
     localStorage.clear();

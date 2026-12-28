@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useAccountKey } from '@/features/identity/useAccountKey';
+import { useEffect, useMemo, useState } from 'react';
+import { AsyncState } from '@/components/patterns';
 import { Button } from '@/components/ui/compat';
 import { Icon, type IconName, AnimateButton, useNoticeToasts } from 'components/ui';
 import { Helmet } from 'react-helmet-async';
@@ -28,8 +30,8 @@ function itemPath(item: NotificationPageItem) {
   if (item.href?.startsWith('/') && !item.href.startsWith('//')) return item.href;
   const targetType = item.objectInfo.objectType || item.targetType;
   const targetId = item.objectInfo.objectId || item.targetId;
+  if (targetType === 'wallet') return '/wallet?view=statements';
   if (!targetId) return '/';
-
   if (targetType === 'question') return contentPath('question', targetId);
   if (targetType === 'blog') return contentPath('blog', targetId);
   if (targetType === 'book') return contentPath('book', targetId);
@@ -110,10 +112,6 @@ function notificationSentence(t: IdentityTranslation, item: NotificationPageItem
   }
 }
 
-function isModerationNotification(item: NotificationPageItem) {
-  return item.notificationAction.startsWith('moderation_');
-}
-
 function isReportResolution(item: NotificationPageItem) {
   return item.notificationAction === 'report_resolved';
 }
@@ -171,16 +169,10 @@ function NotificationsPage() {
     return Math.max(1, Math.ceil(result.count / result.pageSize));
   }, [result]);
   const unreadCount = currentUnread(status, section);
+  const totalUnread = (status?.inbox ?? 0) + (status?.system ?? 0);
 
-  const reload = useCallback(async () => {
-    const [pageResult, nextStatus] = await Promise.all([
-      loadNotificationPage({ page, pageSize, type: section, inboxType }),
-      loadNotificationStatus(),
-    ]);
-    setResult(pageResult);
-    setStatus(nextStatus);
-    setError('');
-  }, [inboxType, page, section]);
+  const [revision, setRevision] = useState(0);
+  const reload = () => setRevision((current) => current + 1);
 
   useNoticeToasts({
     error, notice,
@@ -188,8 +180,16 @@ function NotificationsPage() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    setNotice('');
-    void reload()
+    setResult(null);
+    setError('');
+    void Promise.all([
+      loadNotificationPage({ page, pageSize, type: section, inboxType }),
+      loadNotificationStatus(),
+    ]).then(([pageResult, nextStatus]) => {
+      if (cancelled) return;
+      setResult(pageResult);
+      setStatus(nextStatus);
+    })
       .catch((loadError) => {
         if (!cancelled) {
           setResult(null);
@@ -203,7 +203,7 @@ function NotificationsPage() {
     return () => {
       cancelled = true;
     };
-  }, [reload]);
+  }, [inboxType, page, revision, section]);
 
   const changeSection = (nextSection: NotificationSection) => {
     setSection(nextSection);
@@ -244,7 +244,7 @@ function NotificationsPage() {
     setNotice('');
     try {
       await markAllNotificationReadState(section);
-      await reload();
+      reload();
       notifyNotificationStateChanged();
       setNotice(t('notifications.markedAll', {
         section: t(`notifications.sections.${section}`),
@@ -267,16 +267,17 @@ function NotificationsPage() {
 
   const renderNotification = (item: NotificationPageItem) => {
     const reportResolution = isReportResolution(item);
+    const wallet = item.targetType === 'wallet' || item.objectInfo.objectType === 'wallet';
     const actorHref = actorProfilePath(item);
     const gift = item.notificationAction === 'wallet_tip_received' ? giftByName(item.gift) : undefined;
     const actorAvatar = <AvatarName name={actorName(item)} imageUrl={item.userInfo?.avatar} size="sm" />;
-    const objectTitle = item.targetType === 'wallet'
+    const objectTitle = wallet
       ? t('notifications.walletTitle')
-      : item.objectInfo.title || `${identityObjectTypeLabel(t, item.targetType)} #${item.targetId}`;
+      : item.objectInfo.title || identityObjectTypeLabel(t, item.targetType);
     return (
       <article className={`notification-row${item.isRead ? ' is-read' : ' is-unread'}${reportResolution ? ' is-system' : ''}`} key={item.id}>
         <div className="notification-avatar">
-          {reportResolution ? (
+          {reportResolution || wallet ? (
             <span className="notification-system-mark" aria-label={t('notifications.system')}><Icon name="bell" /></span>
           ) : actorHref ? (
             <Link className="notification-actor-link" to={actorHref} aria-label={t('notifications.viewProfile', { name: actorName(item) })}>
@@ -311,7 +312,7 @@ function NotificationsPage() {
               <MathInline text={objectTitle} />
             </Link>
           </h2>
-          <p className="notification-meta">
+          {!wallet && <p className="notification-meta">
             {actorHref && !reportResolution ? (
               <Link className="notification-meta-user" to={actorHref}>
                 {actorName(item)}
@@ -322,9 +323,8 @@ function NotificationsPage() {
             <span className="meta-dot">·</span>
             <span>
               {identityObjectTypeLabel(t, item.targetType)}
-              {isModerationNotification(item) || reportResolution ? '' : ` #${item.targetId}`}
             </span>
-          </p>
+          </p>}
         </div>
         <div className="notification-side">
           <time>{identityDateLabel(locale, item.updateTime)}</time>
@@ -347,9 +347,9 @@ function NotificationsPage() {
             <div className="notification-sidebar-head">
               <strong>{t('notifications.center')}</strong>
               <span>
-                {loading
+                {!status && error ? '—' : loading
                   ? t('shared.syncing')
-                  : t('notifications.unread', { count: unreadCount, displayCount: formatNumber(locale, unreadCount) })}
+                  : t('notifications.unread', { count: totalUnread, displayCount: formatNumber(locale, totalUnread) })}
               </span>
             </div>
             <nav className="notification-section-list" aria-label={t('notifications.sectionLabel')}>
@@ -372,7 +372,7 @@ function NotificationsPage() {
               <div>
                 <span>{t(`notifications.sections.${section}`)}</span>
                 <strong>
-                  {loading
+                  {!status && error ? '—' : loading
                     ? t('shared.syncing')
                     : t('notifications.summary', {
                         total: formatNumber(locale, result?.count ?? 0),
@@ -381,7 +381,7 @@ function NotificationsPage() {
                 </strong>
               </div>
               <Button className="secondary-button" type="button" onClick={() => void markAllRead()} disabled={busy || loading || unreadCount === 0}>
-                {t('notifications.markAll')}
+                {t('notifications.markSection', { section: t(`notifications.sections.${section}`) })}
               </Button>
             </div>
 
@@ -402,6 +402,7 @@ function NotificationsPage() {
             {loading ? (
               <LoadingState variant="panel" />
             ) : null}
+            {!loading && error && !result ? <AsyncState state="error" retry={reload} /> : null}
             {!loading && !error && !result?.items.length ? (
               <div className="state-strip">{t('shared.noResults')}</div>
             ) : null}
@@ -410,7 +411,7 @@ function NotificationsPage() {
               {result?.items.map(renderNotification)}
             </div>
 
-            <div className="notification-pagination">
+            {pageCount > 1 ? <div className="notification-pagination">
               <Button className="secondary-button" type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1 || loading}>
                 {t('shared.previous')}
               </Button>
@@ -418,7 +419,7 @@ function NotificationsPage() {
               <Button className="secondary-button" type="button" onClick={() => setPage((value) => Math.min(pageCount, value + 1))} disabled={page >= pageCount || loading}>
                 {t('shared.next')}
               </Button>
-            </div>
+            </div> : null}
           </article>
         </section>
       </main>
@@ -426,4 +427,7 @@ function NotificationsPage() {
   );
 }
 
-export default NotificationsPage;
+export default function AccountScopedNotificationsPage() {
+  const account = useAccountKey();
+  return <NotificationsPage key={account ?? 'guest'} />;
+}

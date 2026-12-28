@@ -1,3 +1,5 @@
+import { useAccountKey } from '@/features/identity/useAccountKey';
+import LoginLink from '@/components/LoginLink';
 import { AsyncState } from '@/components/patterns';
 import { useNoticeToasts } from 'components/ui';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
@@ -117,7 +119,7 @@ function SettingsPage() {
               <strong>{t('visitor')}</strong>
             </div>
             <p />
-            <Link className="primary-link-button" to="/#login">{t('signIn')}</Link>
+            <LoginLink className="primary-link-button">{t('signIn')}</LoginLink>
           </section>
         ) : (
           <section className="settings-main">
@@ -167,4 +169,7 @@ function SettingsPage() {
   );
 }
 
-export default SettingsPage;
+export default function AccountScopedSettingsPage() {
+  const account = useAccountKey();
+  return <SettingsPage key={account ?? 'guest'} />;
+}
