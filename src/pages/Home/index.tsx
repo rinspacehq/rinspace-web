@@ -40,7 +40,8 @@ import { emptyHomeFeed, fallbackHomeFeed, loadHomeFeed, loadHomeSidebar, loadKno
 import WorkParticipants from '@/features/work-interactions/WorkParticipants';
 import { loadBookFeed } from '@/services/domains/book';
 import { followTarget, likePost, recordContentShare, switchCollection } from '@/services/domains/discussion';
-import { loadPersonalCollectionPage, loadPersonalUserInfo } from '@/services/domains/identity';
+import { cachedProfile } from '@/services/profileLookup';
+import { loadPersonalCollectionPage } from '@/services/domains/identity';
 import { loadFollowingTags, loadTagActivity } from '@/services/domains/tag';
 import { loadRinspaceOpenSourceStars } from '@/services/githubStars';
 import { loadSponsorSupporters, type SponsorSupporter } from '@/services/sponsor';
@@ -1635,7 +1636,7 @@ function HomePage() {
     void Promise.all(
       missing.map(async ([name, authorId]) => {
         try {
-          const info = await loadPersonalUserInfo(authorId);
+          const info = await cachedProfile(authorId);
           return [name, { avatar: info.avatar || '', rank: info.rank }] as const;
         } catch {
           return [name, { avatar: '', rank: undefined }] as const;

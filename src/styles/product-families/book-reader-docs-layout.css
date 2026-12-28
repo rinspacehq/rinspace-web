@@ -242,7 +242,31 @@
   grid-column: 1;
 }
 
+.book-reader-compact-contents {
+  display: none;
+}
+
 @media (max-width: 1180px) {
+  .book-reader-shell .book-reader-compact-contents {
+    display: block;
+    max-height: min(65dvh, 36rem);
+    overflow-y: auto;
+    padding-inline: 12px;
+    border-bottom: 1px solid var(--rin-border-subtle);
+    color: var(--rin-ink);
+  }
+
+  .book-reader-compact-contents > summary {
+    cursor: pointer;
+    font-weight: 600;
+    padding-block: 12px;
+    font-size: 0.9rem;
+  }
+
+  .book-reader-compact-contents[open] {
+    padding-bottom: 12px;
+  }
+
   .book-reader-shell .book-reader-grid,
   .book-reader-shell .book-reader-no-toc {
     grid-template-columns: minmax(0, var(--book-reading-column-max));

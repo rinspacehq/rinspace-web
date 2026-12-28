@@ -478,7 +478,7 @@ function ActivityTimelinePage() {
   const locale = useResolvedLocale();
   const [searchParams, setSearchParams] = useSearchParams();
   const objectType = normalizeObjectType(searchParams.get('object_type') || searchParams.get('objectType'));
-  const objectId = searchParams.get('object_id') || searchParams.get('objectId') || '3';
+  const objectId = (searchParams.get('object_id') || searchParams.get('objectId') || '').trim();
   const requestedRevisionId = searchParams.get('revision_id') || searchParams.get('revisionId') || '';
   const [draftType, setDraftType] = useState<RevisionObjectType>(objectType);
   const [draftId, setDraftId] = useState(objectId);
@@ -513,6 +513,12 @@ function ActivityTimelinePage() {
     setDetailError('');
     setLoadedRequestKey('');
 
+    if (!objectId) {
+      setLoading(false);
+      setObjectInfo(null);
+      setTimeline([]);
+      return;
+    }
     void loadActivityTimeline({ objectType, objectId })
       .then((result) => {
         if (cancelled) return;
@@ -536,7 +542,7 @@ function ActivityTimelinePage() {
   }, [objectId, objectType]);
 
   const title = useMemo(
-    () => objectInfo?.title || `${identityObjectTypeLabel(t, objectType)} ${objectId}`,
+    () => !objectId ? t('activity.titleSuffix') : objectInfo?.title || `${identityObjectTypeLabel(t, objectType)} ${objectId}`,
     [objectId, objectInfo?.title, objectType, t],
   );
   const selectedIndex = timeline.findIndex((entry) => entry.revisionId === selectedRevisionId);
@@ -631,14 +637,14 @@ function ActivityTimelinePage() {
               aria-label={t('activity.objectId')}
               onChange={(event) => setDraftId(event.currentTarget.value)}
             />
-            <AnimateButton unstyled type="submit">
+            <AnimateButton unstyled type="submit" disabled={!draftId.trim()}>
               <Icon name="clock-history" />
               {t('activity.viewHistory')}
             </AnimateButton>
           </form>
         </section>
 
-        <section className="activity-grid">
+        {objectId ? <section className="activity-grid">
           <article className="panel activity-board">
             <div className="panel-heading large">
               <div>
@@ -736,7 +742,7 @@ function ActivityTimelinePage() {
             </section>
             <SiteIcpLink />
           </aside>
-        </section>
+        </section> : null}
       </main>
     </>
   );

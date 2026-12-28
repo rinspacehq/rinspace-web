@@ -1,3 +1,4 @@
+import { isPrivatePublication } from '@/utils/contentPublicFeatures';
 import { authoringIssue } from '@/utils/contentEditDestination';
 import { Icon, AnimateButton, useNoticeToasts } from 'components/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -685,7 +686,7 @@ export default function BookWorkspacePage() {
         {!loading && error ? <Alert className="notice danger">{error}</Alert> : null}
         {!loading && post?.type === 'book' ? (
           <>
-            <PublicationProgressPanel progress={publicationProgress} />
+            <PublicationProgressPanel progress={isPrivatePublication(post) && publicationProgress?.state === 'published' ? null : publicationProgress} />
             {post.publicationPending && publicationProgress?.state !== 'failed' ? (
               <Alert className="notice warning">
                 {t('common:publication.awaitingEvent.waiting')}

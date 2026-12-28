@@ -207,12 +207,12 @@ test('Typst reader keeps web pages, outline nodes, and PDF pages apart', async (
   const tocNav = page.locator('nav.book-reader-toc');
   if (testInfo.project.name.startsWith('desktop-')) {
     await expect(tocNav).toBeVisible();
-    await expect(tocNav).toContainText('2 网页页');
+    await expect(tocNav).toContainText('2 页');
     await expect(tocNav).toContainText('3 目录项');
     await expect(tocNav).toContainText('PDF 9 页');
   } else {
     await expect(tocNav).toBeAttached();
-    await expect(tocNav).toContainText('2 网页页');
+    await expect(tocNav).toContainText('2 页');
   }
 
   await expect(

@@ -49,6 +49,15 @@ function isRecoverableSessionRequest(url: URL): boolean {
   return !path.startsWith(`${base}/api/identity/`);
 }
 
+// Owner-only reads deliberately hide private works behind a 404. Only replay
+// these read endpoints, never a write or a general permission failure.
+function isPreviewSessionMiss(url: URL, status: number, method: string) {
+  if (method.toUpperCase() !== "GET") return false;
+  const path = url.pathname.slice((publicEnv.publicBasePath || "").length);
+  if (status === 403) return /^\/api\/content\/[^/]+\/publication-progress$/.test(path);
+  return status === 404 && /^\/api\/(?:content\/[^/]+|books\/[^/]+\/read)$/.test(path);
+}
+
 let installed = false;
 
 /**
@@ -71,7 +80,7 @@ export function installManagedSessionRecovery(): void {
   const baseFetch = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     const response = await baseFetch(input, init);
-    if (response.status !== 401) return response;
+    if (![401, 403, 404].includes(response.status) || init?.signal?.aborted) return response;
     // A Request body may already be consumed, so it cannot be replayed safely.
     if (typeof Request !== "undefined" && input instanceof Request)
       return response;
@@ -86,8 +95,11 @@ export function installManagedSessionRecovery(): void {
       return response;
     const url = requestURL(input);
     if (!url || !isRecoverableSessionRequest(url)) return response;
+    if (response.status !== 401 && !isPreviewSessionMiss(url, response.status, init?.method || "GET"))
+      return response;
     if (!hasAuthSession()) return response;
     if (!(await refreshManagedSession())) return response;
+    if (init?.signal?.aborted) return response;
     const headers = {
       ...normalizeRequestHeaders(init?.headers),
       ...authHeaders(await getAuthAccessToken()),

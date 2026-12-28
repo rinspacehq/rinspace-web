@@ -94,7 +94,7 @@ import {
   rinWriterSourceFallbackFile,
   typstSourceFile,
 } from "@/utils/blogBody";
-import { removeMatchingArticleDocumentTitle } from "@/utils/articleHtml";
+import { comparableArticleTitleText, removeMatchingArticleDocumentTitle } from "@/utils/articleHtml";
 import { articleGiteaSourcePath } from "@/utils/giteaPaths";
 import { prefixInlineSvgIds } from "@/utils/inlineSvgIds";
 import { markdownWithoutMatchingTitle } from "@/utils/markdownTitle";
@@ -1126,7 +1126,13 @@ function prepareRinWriterDocument(
   });
 
   prefixRinWriterDiagramSvgIds(document);
-  if (!options.serverFinal) removeMatchingArticleDocumentTitle(document, title);
+  if (options.removeGeneratedToc) {
+    // The reader owns chapter navigation. Renderer-relative file links are
+    // stripped by sanitization and would otherwise remain as dead controls.
+    document.querySelectorAll("aside.rin-book-navigation").forEach((node) => node.remove());
+  } else {
+    removeMatchingArticleDocumentTitle(document, title, options.serverFinal);
+  }
   if (options.removeGeneratedToc && !options.serverFinal) {
     removeGeneratedRinReaderToc(document);
   }
@@ -2956,6 +2962,19 @@ function decodeBookReaderHash(hash: string) {
   }
 }
 
+// A Markdown page and its first authored heading can describe the same
+// chapter. Keep the page target and leave all in-document anchors untouched.
+function displayBookToc(items: BlogTocItem[]) {
+  const pageId = /^rin-md-[a-f0-9]{24}$/;
+  return items.filter((item, index) => {
+    const previous = items[index - 1];
+    return !previous || !pageId.test(previous.id) || !item.id.startsWith("rin-md-") ||
+      pageId.test(item.id) ||
+      comparableArticleTitleText(previous.text) !== comparableArticleTitleText(item.text);
+  }).map((item) => item.id.startsWith("rin-md-")
+    ? { ...item, text: comparableArticleTitleText(item.text) } : item);
+}
+
 function bookReaderContentItems(items: BlogTocItem[]) {
   const ids = new Set(items.map((item) => item.id));
   return items.filter(
@@ -4643,6 +4662,8 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
   const [publicationProgress, setPublicationProgress] =
     useState<PublicationProgress | null>(null);
   const [question, setQuestion] = useState<QuestionDetail | null>(null);
+  const compactContents = useRef<HTMLDetailsElement>(null);
+  const [contentsOpen, setContentsOpen] = useState(false);
   const [bookReaderPage, setBookReaderPage] =
     useState<BookReaderPageResponse | null>(null);
   const [selectedBookReaderTargetId, setSelectedBookReaderTargetId] =
@@ -5642,6 +5663,8 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
   );
   const isBookReadingPage = isBookReadingRoute;
   const privatePublication = isPrivatePublication(post);
+  const visibleProgress = !post || (privatePublication && publicationProgress?.state === "published")
+    ? null : publicationProgress;
   const hasUnifiedContentComments = Boolean(
     post &&
     !privatePublication &&
@@ -5790,14 +5813,14 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
   }, [blogArticleBodyHtml, kind, post]);
   const bookReaderItems = useMemo(
     () =>
-      isBookReadingPage ? bookReaderPage?.toc || [] : bookReaderTocItems(post),
+      displayBookToc(isBookReadingPage ? bookReaderPage?.toc || [] : bookReaderTocItems(post)),
     [bookReaderPage, isBookReadingPage, post],
   );
   const bookOverviewTocItems = useMemo<BookTOCItem[]>(() => {
     const renderedItems = bookReaderItems.filter(
       (item) => item.level === 2 || item.level === 3,
     );
-    if (renderedItems.some((item) => item.level === 3)) {
+    if (renderedItems.some((item) => item.level === 3 || item.id.startsWith("rin-md-"))) {
       return renderedItems.map((item) => ({
         title: item.text,
         level: item.level === 3 ? 3 : 2,
@@ -6477,6 +6500,10 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
       currentBookReaderPage?.id || "",
     );
   }, [bookReadTocItems, bookReaderPage, currentBookReaderPage]);
+  const selectCompactChapter = (id: string) => {
+    if (compactContents.current) compactContents.current.open = false;
+    navigateBookReaderTarget(id);
+  };
   const currentBookReaderPageHtml = isBookReadingPage
     ? bookReaderPage?.page.html || ""
     : "";
@@ -11568,7 +11595,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
             )}
           >
             <span>{t("detail.book.previousPage")}</span>
-            <strong>{bookReaderPageNavigation.previous.text}</strong>
+            <strong>{comparableArticleTitleText(bookReaderPageNavigation.previous.text)}</strong>
           </Link>
         ) : null}
         {bookReaderPageNavigation.next ? (
@@ -11579,7 +11606,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
             )}
           >
             <span>{t("detail.book.nextPage")}</span>
-            <strong>{bookReaderPageNavigation.next.text}</strong>
+            <strong>{comparableArticleTitleText(bookReaderPageNavigation.next.text)}</strong>
           </Link>
         ) : null}
       </nav>
@@ -13031,6 +13058,33 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
               </aside>
             ) : null}
             <div className="detail-main">
+              {isBookReadingPage && (bookReaderStructure.length || currentBookReaderOutline.length) ? (
+                <details
+                  className="book-reader-compact-contents"
+                  ref={compactContents}
+                  onToggle={(event) => setContentsOpen(event.currentTarget.open)}
+                >
+                  <summary>{t("detail.toc.bookLabel")}</summary>
+                  {contentsOpen && bookReaderStructure.length ? (
+                    <BookReaderTableOfContents
+                      items={bookReadTocItems}
+                      activeId={currentBookReaderPage?.id || ""}
+                      pageId={currentBookReaderPage?.id || ""}
+                      pdfPageCount={bookPdfPageCount(post.book)}
+                      webPageCount={bookReaderPage?.pageCount}
+                      onSelect={selectCompactChapter}
+                    />
+                  ) : null}
+                  {contentsOpen && currentBookReaderOutline.length ? (
+                    <BookReaderPageOutline
+                      items={bookReadTocItems}
+                      pageId={currentBookReaderPage?.id || ""}
+                      activeId={activeBlogTocId || bookReaderTargetId}
+                      onSelect={selectCompactChapter}
+                    />
+                  ) : null}
+                </details>
+              ) : null}
               <article
                 className={
                   question
@@ -13917,7 +13971,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
               <aside className="detail-side book-detail-side">
                 {canLoadPublicBookFeatures(post) ? renderRelatedBooksPanel() : null}
                 {canLoadPublicBookFeatures(post) ? renderBookRatingStatsPanel() : null}
-                <PublicationProgressPanel progress={publicationProgress} />
+                <PublicationProgressPanel progress={visibleProgress} />
                 <SiteIcpLink />
               </aside>
             ) : isAnnouncementDetail ? (
@@ -14291,7 +14345,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
                   />
                 ) : null}
                 {kind === "blog" ? (
-                  <PublicationProgressPanel progress={publicationProgress} />
+                  <PublicationProgressPanel progress={visibleProgress} />
                 ) : null}
                 <SiteIcpLink />
               </aside>
@@ -14326,6 +14380,7 @@ export {
   bookReaderPageOutlineItems,
   bookReaderPageCounts,
   bookReaderStructureItems,
+  displayBookToc,
   rinWriterTocItems,
 };
 export default DetailPage;

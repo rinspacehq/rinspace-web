@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 
 import { createContentReadRequestId, recordContentRead } from './readEvents';
 
-const readableContentTypes = new Set(['blog', 'book', 'discussion', 'dynamic', 'forum', 'status']);
+const readableContentTypes = new Set(['blog', 'book']);
 
 export type ContentReadTarget = {
   id: string | number;
