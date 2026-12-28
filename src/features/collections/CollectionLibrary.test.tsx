@@ -1,0 +1,271 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { switchCollection } from '@/services/domains/discussion';
+import {
+  createCollectionFolder,
+  loadCollectionFolderPage,
+  moveCollectionItem,
+} from '@/services/domains/identity';
+import type { CollectionFolderPage, FeedItem } from '@/services/contracts';
+import CollectionLibrary from './CollectionLibrary';
+import { notifyBookmarks, readingPlace, rememberReadingPlace, resumeBook } from './collectionState';
+import { useBookmarkActions, useSavedPosts } from './useBookmarks';
+
+vi.mock('@/services/domains/identity', () => ({
+  createCollectionFolder: vi.fn(),
+  loadCollectionFolderPage: vi.fn(),
+  moveCollectionItem: vi.fn(),
+}));
+vi.mock('@/services/domains/discussion', () => ({ switchCollection: vi.fn() }));
+
+const book: FeedItem = {
+  type: 'book',
+  id: '102',
+  author: 'Alice',
+  title: 'Topology',
+  tags: ['geometry'],
+  meta: '',
+  interactions: '',
+  heat: '',
+  excerpt: '',
+};
+const root = {
+  id: '1',
+  name: '默认收藏',
+  childCount: 1,
+  itemCount: 0,
+  isDefault: true,
+  position: 0,
+  createdAt: '',
+  updatedAt: '',
+};
+const folder = { ...root, id: '2', parentId: '1', name: '几何', itemCount: 1, isDefault: false };
+const result: CollectionFolderPage = {
+  ownerUserId: 'reader',
+  ownerUid: '42',
+  canManage: true,
+  defaultId: '1',
+  currentId: '1',
+  folders: [root, folder],
+  tree: [],
+  breadcrumbs: [],
+  children: [],
+  locations: [{ postId: '102', folderId: '2', collectionId: '15' }],
+  items: [{ item: book, collectionId: '15', folderId: '2', updatedAt: '', collectedAt: '' }],
+  totalCount: 1,
+  bookCount: 1,
+  count: 1,
+};
+
+function Control() {
+  const a = useBookmarkActions();
+  const ids = useSavedPosts([book], '42');
+  return (
+    <>
+      <button onClick={() => a.toggle(book, ids.has(book.id))}>{ids.has(book.id) ? 'edit' : 'save'}</button>
+      {a.overlay}
+    </>
+  );
+}
+
+function At() {
+  return <output data-testid="url">{useLocation().search}</output>;
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  localStorage.setItem('rinspace-auth-hint', JSON.stringify({ sub: '42', sessionEpoch: 1 }));
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  vi.mocked(loadCollectionFolderPage).mockResolvedValue(result);
+  vi.mocked(switchCollection).mockImplementation(async (input) => ({
+    targetType: 'post',
+    targetId: '102',
+    bookmarked: !!input.bookmark,
+    collectionCount: input.bookmark ? 1 : 0,
+    folderId: input.folderId,
+  }));
+});
+
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+  localStorage.clear();
+});
+
+describe('collection library', () => {
+  it('saves with one click, shows immediate feedback and undoes without a picker', async () => {
+    vi.mocked(loadCollectionFolderPage).mockResolvedValueOnce({ ...result, locations: [] });
+    render(<Control />);
+    fireEvent.click(screen.getByText('save'));
+    expect(await screen.findByText('已加入默认收藏')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(switchCollection).toHaveBeenCalledWith(
+      expect.objectContaining({ targetId: '102', targetType: 'post', bookmark: true }),
+    );
+    vi.mocked(loadCollectionFolderPage).mockResolvedValue({ ...result, locations: [] });
+    fireEvent.click(screen.getByText('撤销'));
+    await screen.findByText('已撤销');
+    expect(switchCollection).toHaveBeenLastCalledWith(
+      expect.objectContaining({ isCancel: true, bookmark: false }),
+    );
+    expect(screen.getByText('save')).toBeTruthy();
+  });
+
+  it('opens a saved item without removing it, moves and undoes with no social toggle', async () => {
+    render(<Control />);
+    fireEvent.click(await screen.findByText('edit'));
+    await screen.findByText('默认收藏 / 几何');
+    expect(switchCollection).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('默认收藏'));
+    await screen.findByText('已移到「默认收藏」');
+    expect(moveCollectionItem).toHaveBeenCalledWith({ collectionId: '15', folderId: '1' });
+    fireEvent.click(screen.getByText('撤销'));
+    await screen.findByText('已撤销');
+    expect(moveCollectionItem).toHaveBeenLastCalledWith({ collectionId: '15', folderId: '2' });
+    expect(switchCollection).not.toHaveBeenCalled();
+  });
+
+  it('restores a removed item to its original folder and handles a stale quick save', async () => {
+    render(<Control />);
+    fireEvent.click(await screen.findByText('edit'));
+    fireEvent.click(await screen.findByText('取消收藏'));
+    fireEvent.click(await screen.findByText('撤销'));
+    await screen.findByText('已撤销');
+    expect(switchCollection).toHaveBeenLastCalledWith(
+      expect.objectContaining({ bookmark: true, folderId: '2' }),
+    );
+    cleanup();
+    vi.mocked(loadCollectionFolderPage).mockResolvedValue({ ...result, locations: [] });
+    vi.mocked(switchCollection).mockResolvedValueOnce({
+      targetType: 'post',
+      targetId: '102',
+      bookmarked: true,
+      alreadySaved: true,
+      collectionCount: 1,
+    });
+    render(<Control />);
+    fireEvent.click(screen.getByText('save'));
+    await screen.findByText('已收藏');
+    expect(screen.queryByText('撤销')).toBeNull();
+  });
+
+  it('creates a folder and moves the same record into it, with retry on failure', async () => {
+    vi.mocked(createCollectionFolder).mockResolvedValue({ ...folder, id: '3', name: 'Analysis' });
+    vi.mocked(moveCollectionItem).mockRejectedValueOnce(new Error('offline'));
+    render(<Control />);
+    fireEvent.click(await screen.findByText('edit'));
+    fireEvent.change(await screen.findByLabelText('文件夹名称'), { target: { value: 'Analysis' } });
+    fireEvent.click(screen.getByText('新建并移入'));
+    await screen.findByRole('alert');
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.click(screen.getByText('默认收藏 / Analysis'));
+    await screen.findByText('已移到「Analysis」');
+    expect(createCollectionFolder).toHaveBeenCalledTimes(1);
+    expect(moveCollectionItem).toHaveBeenLastCalledWith({ collectionId: '15', folderId: '3' });
+  });
+
+  it('preserves a folder on reload, searches across folders, and keeps private bookmarks separate', async () => {
+    const show = (url: string) =>
+      render(
+        <MemoryRouter initialEntries={[url]}>
+          <CollectionLibrary profile />
+          <At />
+        </MemoryRouter>,
+      );
+    show('/@reader?tab=collection');
+    await screen.findByText('Topology');
+    expect(screen.getByRole('link', { name: '推文书签' }).getAttribute('href')).toBe(
+      '/bookmarks?world=inner',
+    );
+    fireEvent.click(within(screen.getByRole('region')).getByRole('button', { name: /几何/ }));
+    const url = '/@reader' + screen.getByTestId('url').textContent;
+    expect(url).toContain('tab=collection');
+    cleanup();
+    show(url);
+    const search = await screen.findByPlaceholderText('搜索当前收藏夹');
+    fireEvent.change(search, { target: { value: 'geometry' } });
+    await waitFor(() =>
+      expect(loadCollectionFolderPage).toHaveBeenLastCalledWith(
+        expect.objectContaining({ folderId: '2', query: 'geometry' }),
+      ),
+    );
+    fireEvent.click(screen.getByText('在全部收藏中搜索'));
+    await waitFor(() =>
+      expect(loadCollectionFolderPage).toHaveBeenLastCalledWith(
+        expect.objectContaining({ folderId: '', query: 'geometry' }),
+      ),
+    );
+    fireEvent.change(screen.getByLabelText('筛选类型'), { target: { value: 'book' } });
+    fireEvent.change(screen.getByLabelText('排序'), { target: { value: 'title' } });
+    await screen.findByText('Topology');
+    expect(loadCollectionFolderPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ view: 'library', kind: 'book', order: 'title', page: 1 }),
+    );
+  });
+
+  it('sends a books-only query before pagination and resumes at the private chapter anchor', async () => {
+    rememberReadingPlace('42', '102', { anchor: 'part 2', title: 'Basic', current: 2, total: 5 });
+    expect(readingPlace('102', 'else')).toBeUndefined();
+    expect(resumeBook('102', 'Topology', 'else')).not.toContain('#');
+    render(
+      <MemoryRouter>
+        <CollectionLibrary only="book" />
+      </MemoryRouter>,
+    );
+    const link = await screen.findByText('继续读');
+    expect(link.getAttribute('href')).toBe('/books/102/read/topology#part%202');
+    expect(screen.getByText('读至 Basic')).toBeTruthy();
+    expect(loadCollectionFolderPage).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'book', pageSize: 24, page: 1 }),
+    );
+    expect(screen.queryByText('推文书签')).toBeNull();
+  });
+
+  it.each(['blog', 'forum', 'status', 'question'] as const)(
+    'filters the %s directory on the server',
+    async (kind) => {
+      vi.mocked(loadCollectionFolderPage).mockResolvedValue({ ...result, items: [], count: 0 });
+      render(
+        <MemoryRouter>
+          <CollectionLibrary only={kind} />
+        </MemoryRouter>,
+      );
+      await screen.findByText('没有匹配的收藏');
+      expect(loadCollectionFolderPage).toHaveBeenCalledWith(
+        expect.objectContaining({ view: 'library', kind, page: 1 }),
+      );
+      expect(screen.queryByLabelText('筛选类型')).toBeNull();
+    },
+  );
+
+  it('does not request the private shelf as a guest', () => {
+    localStorage.clear();
+    render(
+      <MemoryRouter>
+        <CollectionLibrary only="book" />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('button', { name: '登录后查看收藏' })).toBeTruthy();
+    expect(loadCollectionFolderPage).not.toHaveBeenCalled();
+  });
+
+  it('does not display another account’s library and unsubscribes after unmount', async () => {
+    vi.mocked(loadCollectionFolderPage).mockResolvedValue({ ...result, ownerUid: 'someone-else' });
+    const view = render(
+      <MemoryRouter>
+        <CollectionLibrary profile />
+      </MemoryRouter>,
+    );
+    await screen.findByRole('alert');
+    expect(screen.queryByText('Topology')).toBeNull();
+    view.unmount();
+    notifyBookmarks({ id: '102', active: false });
+    expect(loadCollectionFolderPage).toHaveBeenCalledTimes(1);
+  });
+});

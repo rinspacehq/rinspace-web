@@ -23,6 +23,7 @@
     "voteCount_other": "{{count}} 赞同"
   },
   "account": {
+    "collections": "我的收藏",
     "signInOrRegister": "登录 / 注册",
     "profile": "个人主页",
     "wallet": "钱包",

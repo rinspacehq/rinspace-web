@@ -1,3 +1,5 @@
+import CollectionLibrary from '@/features/collections/CollectionLibrary';
+import { notifyBookmarks } from '@/features/collections/collectionState';
 import { useNoticeToasts,
   AnimateTabs,
   AnimateTabsList,
@@ -2601,9 +2603,30 @@ type ProfileGraphViewport = {
 type CollectionSortMode = 'newest' | 'oldest' | 'title';
 
 export function CollectionFolderWorkspace({
+  username, active = true, onCount,
+}: {
+  username?: string;
+  active?: boolean;
+  onCount?: (count: number) => void;
+}) {
+  const { t } = useFeatureTranslation('common');
+  const [advanced, setAdvanced] = useState<string | null>(null);
+  if (!active) return null;
+  if (advanced === null) {
+    return <CollectionLibrary profile={Boolean(username)} onCount={onCount} onManage={id => setAdvanced(id || '')} />;
+  }
+  return <>
+    <button className="library-return" type="button" onClick={() => setAdvanced(null)}>{t('library.return')}</button>
+    <AdvancedCollectionWorkspace username={username} initialFolderId={advanced || undefined} />
+  </>;
+}
+
+function AdvancedCollectionWorkspace({
+  initialFolderId,
   username,
   active = true,
 }: {
+  initialFolderId?: string;
   username?: string;
   active?: boolean;
 }) {
@@ -2657,12 +2680,12 @@ export function CollectionFolderWorkspace({
   }, [resetCollectionFolderView, username]);
 
   useEffect(() => {
-    if (!active || collectionFolderPage || collectionFolderLoading) {
+    if (!active || collectionFolderPage || collectionFolderLoading || collectionFolderError) {
       return undefined;
     }
-    refreshCollectionFolders();
+    refreshCollectionFolders(initialFolderId);
     return undefined;
-  }, [active, collectionFolderLoading, collectionFolderPage, refreshCollectionFolders]);
+  }, [active, initialFolderId, collectionFolderError, collectionFolderLoading, collectionFolderPage, refreshCollectionFolders]);
 
   useEffect(() => {
     setCollectionFolderPage(null);
@@ -2894,6 +2917,7 @@ export function CollectionFolderWorkspace({
           count: selected.length,
           displayCount: selected.length,
         }));
+        notifyBookmarks();
         refreshCollectionFolders(collectionFolderPage.currentId);
       })
       .catch((removeError) => {
@@ -2921,6 +2945,7 @@ export function CollectionFolderWorkspace({
         setCollectionBatchTargetFolderId('');
         setCollectionFolderQuery('');
         setCollectionFolderNotice(t('profile.collections.notices.removedNamed', { title: entry.item.title }));
+        notifyBookmarks();
         refreshCollectionFolders(collectionFolderPage.currentId);
       })
       .catch((removeError) => {
@@ -4569,14 +4594,18 @@ function ProfilePage() {
 
                   {activeTab === 'collection' ? (
                     <>
-                      <div className="panel-heading">
-                        <span>{isOwnProfile ? t('profile.collectionManage') : t('profile.recentCollections')}</span>
-                        <strong>{data.collectionCount}</strong>
-                      </div>
+                      {!isOwnProfile && (
+                        <div className="panel-heading">
+                          <span>{t('profile.recentCollections')}</span>
+                          <strong>{data.collectionCount}</strong>
+                        </div>
+                      )}
                       {isOwnProfile ? (
                         <CollectionFolderWorkspace
                           username={username}
                           active={activeTab === 'collection' && isOwnProfile}
+                          onCount={total => setData(current => current && current.collectionCount !== total
+                            ? { ...current, collectionCount: total } : current)}
                         />
                       ) : (
                         <CollectionList items={collections} />

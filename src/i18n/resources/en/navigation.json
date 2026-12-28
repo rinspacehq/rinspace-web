@@ -23,6 +23,7 @@
     "voteCount_other": "{{count}} upvotes"
   },
   "account": {
+    "collections": "My bookmarks",
     "signInOrRegister": "Sign in / Register",
     "profile": "Profile",
     "wallet": "Wallet",
