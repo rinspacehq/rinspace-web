@@ -1,3 +1,4 @@
+import LoginLink from '@/components/LoginLink';
 import {
   AnimateScrollProgress,
   AnimateTabs,
@@ -57,6 +58,7 @@ import CodeMirrorEditor, {
   type CodeMirrorSelection,
 } from "@/components/CodeMirrorEditor";
 import { useBookmarkActions, useBookmarkUpdates } from "@/features/collections/useBookmarks";
+import { useReadingPlaces } from "@/features/collections/useReadingPlaces";
 import { readingPlace, rememberReadingPlace, resumeBook } from "@/features/collections/collectionState";
 import CultivationBadge from "@/components/CultivationBadge";
 import InternalContentLinkPreview from "@/components/InternalContentLinkPreview";
@@ -144,12 +146,12 @@ import {
   createComment,
   deleteComment,
   loadComments,
-  repostContent,
   followTarget,
   likePost,
   updateComment,
 } from "@/services/domains/discussion";
 import {
+  loadCollectionFolderPage,
   loadCurrentUserInfo,
   loadPersonalRankPage,
   loadPersonalUserInfo,
@@ -4829,8 +4831,25 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
   const [likeCount, setLikeCount] = useState<number | null>(null);
   const bookmarks = useBookmarkActions();
   const { t: collectionText } = useFeatureTranslation("common");
+  const bookmarkRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => bookmarkRequest.current?.abort(), [currentUser?.id, post?.id]);
   useBookmarkUpdates((change) => {
-    if (!change || post?.id !== change.id) return;
+    if (!currentUser || !post || (change && change.id !== post.id)) return;
+    bookmarkRequest.current?.abort();
+    if (!change) {
+      const controller = new AbortController();
+      bookmarkRequest.current = controller;
+      void loadCollectionFolderPage({ view: "locations", ids: [post.id], signal: controller.signal })
+        .then((page) => {
+          if (!controller.signal.aborted) {
+            setBookmarked(!!page.locations?.some((entry) => entry.postId === post.id));
+          }
+        })
+        .catch(() => {
+          // Retain the last confirmed state if the library is temporarily unavailable.
+        });
+      return;
+    }
     setBookmarked(change.active);
     if (change.count !== undefined) setCollectionCount(change.count);
   });
@@ -4838,12 +4857,8 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
   const collectionBusy = likeBusy || !!bookmarks.busyId;
   const [collectionStatus, setCollectionStatus] = useState("");
   const [collectionError, setCollectionError] = useState("");
-  const [repostBusy, setRepostBusy] = useState(false);
   const [repostStatus, setRepostStatus] = useState("");
   const [repostError, setRepostError] = useState("");
-  const [repostDelta, setRepostDelta] = useState(0);
-  const [repostComposerOpen, setRepostComposerOpen] = useState(false);
-  const [repostDraft, setRepostDraft] = useState("");
   const [dynamicAuthorFollowed, setDynamicAuthorFollowed] = useState(false);
   const [dynamicAuthorFollowBusy, setDynamicAuthorFollowBusy] = useState(false);
   const [dynamicAuthorFollowStatus, setDynamicAuthorFollowStatus] =
@@ -5242,12 +5257,8 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
     setLikeBusy(false);
     setCollectionStatus("");
     setCollectionError("");
-    setRepostBusy(false);
     setRepostStatus("");
     setRepostError("");
-    setRepostDelta(0);
-    setRepostComposerOpen(false);
-    setRepostDraft("");
     setReportTarget(null);
     setReportStatus("");
     setVoteStates({});
@@ -6499,6 +6510,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
     );
   }, [bookReadTocItems, bookReaderPage, currentBookReaderPage]);
   const readingAccount = hasSession ? getStoredSession()?.sub : undefined;
+  useReadingPlaces(!isBookReadingPage && post?.type === "book" ? readingAccount : undefined, post?.id);
   useEffect(() => {
     if (!isBookReadingPage || !currentBookReaderPage || !post || !readingAccount || !canLoadPublicBookFeatures(post)) return;
     rememberReadingPlace(readingAccount, post.id, {
@@ -6989,9 +7001,9 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
   );
   const dynamicCollectionCount = collectionCount ?? collectionCountHint(post);
   const dynamicRepostCount =
-    (dynamicRepostUsersLoaded
+    dynamicRepostUsersLoaded
       ? dynamicRepostUserCount
-      : repostCountHint(post) || dynamicRepostUserCount || 0) + repostDelta;
+      : repostCountHint(post) || dynamicRepostUserCount || 0;
   const discussionFloorNumbers = useMemo(() => {
     const floors = new Map<number, number>();
     topLevelPostComments
@@ -7060,7 +7072,6 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
         );
       });
     appendDraft(drafts, t("detail.context.editingComment"), commentEditDraft);
-    appendDraft(drafts, t("detail.context.repostDraft"), repostDraft);
 
     const sections: RinPageContextSection[] = [];
     if (blogTocItems.length) {
@@ -7172,7 +7183,6 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
     questionComments,
     questionEditBody,
     questionEditTitle,
-    repostDraft,
     sortedAnswers,
     locale,
     t,
@@ -7529,36 +7539,6 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
       );
     } finally {
       setLikeBusy(false);
-    }
-  };
-
-  const runDynamicRepost = async (event?: FormEvent<HTMLFormElement>) => {
-    event?.preventDefault();
-    if (!post || !isDynamicDetail) return;
-    setRepostStatus("");
-    setRepostError("");
-    if (!hasSession) {
-      setRepostError(t("detail.notices.signInToRepost"));
-      return;
-    }
-    setRepostBusy(true);
-    try {
-      const created = await repostContent({
-        targetType: "dynamic",
-        slug: post.slug || post.id,
-        body: repostDraft.trim() || undefined,
-      });
-      setRepostDelta((current) => current + 1);
-      setRepostDraft("");
-      setRepostComposerOpen(false);
-      setRepostStatus(t("detail.notices.reposted", { title: created.title }));
-    } catch (repostFailure) {
-      if (isAuthenticationFailure(repostFailure)) {
-        setHasSession(false);
-      }
-      setRepostError(localizedErrorMessage(repostFailure, "home.shareFailed"));
-    } finally {
-      setRepostBusy(false);
     }
   };
 
@@ -8636,7 +8616,11 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
 
     const renderReplyReference = (item: CommentSummary) => {
       if (!item.replyToCommentId || !item.replyToAuthor) return null;
-      const excerpt = (item.replyToBody || "").replace(/\s+/g, " ").trim();
+      // A reference is already a button, so render plain display names without nested links.
+      const excerpt = (item.replyToBody || "")
+        .replace(/[@＠]\[([^\]\n]+)\]\(user:[^)\n]+\)/gu, "@$1")
+        .replace(/\s+/g, " ")
+        .trim();
       return (
         <AnimateButton
           unstyled
@@ -9278,14 +9262,9 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
         void copyDynamicLink();
         return;
       }
-      setDynamicInteractionTab("reposts");
-      setRepostComposerOpen(true);
-      requestAnimationFrame(() => {
-        document.getElementById("content-comments")?.scrollIntoView({
-          block: "start",
-          behavior: "smooth",
-        });
-      });
+      window.dispatchEvent(new CustomEvent("rinspace-share-status", {
+        detail: String(post.slug || post.id),
+      }));
     };
     return (
       <section
@@ -9357,14 +9336,11 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
           <AnimateButton
             unstyled
             type="button"
-            disabled={repostBusy}
             onClick={openRepostComposer}
           >
             <Icon name="share" />
             <span>
-              {repostBusy
-                ? t("detail.dynamic.reposting")
-                : t("detail.dynamic.repostCount", {
+              {t("detail.dynamic.repostCount", {
                     count: dynamicRepostCount,
                     displayCount: formatNumber(locale, dynamicRepostCount),
                   })}
@@ -9851,72 +9827,6 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
     );
   };
 
-  const renderDynamicRepostComposer = () => {
-    if (!post || !isDynamicDetail || !repostComposerOpen) return null;
-    return (
-      <Form
-        className="dynamic-repost-composer"
-        onSubmit={(event) => void runDynamicRepost(event)}
-      >
-        <div className="dynamic-repost-head">
-          <span>{t("detail.dynamic.repostUpdate")}</span>
-          <div className="dynamic-repost-head-actions">
-            <AnimateButton
-              unstyled
-              type="button"
-              disabled={repostBusy}
-              onClick={() => void copyDynamicLink()}
-            >
-              <Icon name="link-45deg" />
-              {t("detail.dynamic.copyLink")}
-            </AnimateButton>
-            <AnimateButton
-              unstyled
-              type="button"
-              disabled={repostBusy}
-              onClick={() => {
-                setRepostComposerOpen(false);
-                setRepostDraft("");
-              }}
-            >
-              {t("detail.common.cancel")}
-            </AnimateButton>
-          </div>
-        </div>
-        <CodeMirrorEditor
-          id="dynamic-repost-body"
-          value={repostDraft}
-          minHeight="88px"
-          ariaLabel={t("detail.dynamic.repostNote")}
-          placeholder={t("detail.dynamic.repostPlaceholder")}
-          onChange={setRepostDraft}
-        />
-        <div className="dynamic-repost-target">
-          <Icon name="arrow-return-right" />
-          <span>
-            {t("detail.dynamic.originalUpdate")} ·{" "}
-            <MathInline text={post.title || post.author} />
-          </span>
-        </div>
-        <div className="dynamic-repost-actions">
-          <span>
-            {formatNumber(locale, repostDraft.trim().length)} /{" "}
-            {formatNumber(locale, 2000)}
-          </span>
-          <Button
-            className="secondary-button"
-            type="submit"
-            disabled={repostBusy || repostDraft.trim().length > 2000}
-          >
-            {repostBusy
-              ? t("detail.dynamic.reposting")
-              : t("detail.dynamic.repost")}
-          </Button>
-        </div>
-      </Form>
-    );
-  };
-
   const renderCommentForm = (
     target: CommentTargetRef,
     label: string,
@@ -9965,9 +9875,9 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
     if (isContentComposer && !hasSession) {
       return (
         <div className="content-comment-login">
-          <Link className="secondary-button" to="/#login">
+          <LoginLink className="secondary-button">
             {t("detail.comments.loginToComment")}
-          </Link>
+          </LoginLink>
         </div>
       );
     }
@@ -10088,9 +9998,9 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
                   : t("detail.comments.submit")}
             </Button>
           ) : (
-            <Link className="secondary-button" to="/#login">
+            <LoginLink className="secondary-button">
               {t("detail.comments.loginToComment")}
-            </Link>
+            </LoginLink>
           )}
         </div>
       </>
@@ -10440,10 +10350,10 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
             ) : null}
           </Form>
         ) : (
-          <Link className="collection-toggle" to="/#login">
+          <LoginLink className="collection-toggle">
             <Icon name="person-plus" />
             {t("detail.invites.loginToInvite")}
-          </Link>
+          </LoginLink>
         )}
       </section>
     );
@@ -10670,9 +10580,8 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
       );
     }
     return (
-      <Link
+      <LoginLink
         className={className || "blog-like-link"}
-        to="/#login"
         aria-label={
           typeof count === "number"
             ? t("detail.collection.loginActionCount", {
@@ -10695,7 +10604,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
               : t("detail.collection.loginToBookmark")}
           </span>
         ) : null}
-      </Link>
+      </LoginLink>
     );
   };
 
@@ -10765,10 +10674,9 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
       );
     }
     return (
-      <Link
+      <LoginLink
         className="blog-like-link repository-like-action"
         data-tone="like"
-        to="/#login"
         aria-label={t("detail.likes.loginActionCount", {
           count: displayedLikeCount,
           displayCount: formatNumber(locale, displayedLikeCount),
@@ -10781,7 +10689,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
         {showLabel ? (
           <span className="detail-action-label">{t("detail.likes.like")}</span>
         ) : null}
-      </Link>
+      </LoginLink>
     );
   };
 
@@ -11839,9 +11747,9 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
             </div>
           </div>
         ) : !hasSession ? (
-          <Link className="secondary-button" to="/#login">
+          <LoginLink className="secondary-button">
             {t("detail.book.reviews.loginToRate")}
-          </Link>
+          </LoginLink>
         ) : null}
         <div className="book-review-list">
           {bookReviews.map((review) => {
@@ -12493,9 +12401,9 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
                       : null}
                   </div>
                 ) : (
-                  <Link className="book-chapter-login-action" to="/#login">
+                  <LoginLink className="book-chapter-login-action">
                     {t("detail.book.chapter.loginToParticipate")}
-                  </Link>
+                  </LoginLink>
                 )}
               </div>
             ) : null}
@@ -13316,7 +13224,6 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
                 {!isBookReadingPage && canLoadPublicBookFeatures(post) ? renderBookActivityShelf() : null}
                 {!isBookReadingPage && canLoadPublicBookFeatures(post) ? renderBookReviews() : null}
                 {post.type !== "book" ? renderDynamicSocialProof() : null}
-                {post.type !== "book" ? renderDynamicRepostComposer() : null}
                 {!isDynamicDetail && post.type !== "book"
                   ? kind === "blog"
                     ? renderBlogLikeSection(false)
@@ -13809,9 +13716,9 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
                                 : t("detail.answers.publish")}
                             </Button>
                           ) : (
-                            <Link className="primary-button" to="/#login">
+                            <LoginLink className="primary-button">
                               {t("detail.answers.loginToAnswer")}
-                            </Link>
+                            </LoginLink>
                           )}
                         </div>
                       </Form>

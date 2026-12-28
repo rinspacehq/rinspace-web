@@ -1,3 +1,5 @@
+import { useAccountKey } from '@/features/identity/useAccountKey';
+import LoginLink from '@/components/LoginLink';
 import { AsyncState } from '@/components/patterns';
 import { Icon , useNoticeToasts } from 'components/ui';
 import { useEffect, useMemo, useState } from 'react';
@@ -357,7 +359,7 @@ function MePage() {
             </div>
             <h1>{t('me.authRequired')}</h1>
             <p />
-            <Link className="primary-button" to="/#login">{t('me.signIn')}</Link>
+            <LoginLink className="primary-button">{t('me.signIn')}</LoginLink>
           </section>
         ) : null}
 
@@ -399,7 +401,6 @@ function MePage() {
               <section className="me-ledger">
                 <div className="me-ledger-head">
                   <div>
-                    <span>{t('me.ledgerEyebrow')}</span>
                     <h1>{t('me.ledgerTitle')}</h1>
                   </div>
                   <dl>
@@ -418,20 +419,48 @@ function MePage() {
                   </dl>
                 </div>
 
-                <section className="me-contribution-strip" aria-label={t('me.publicContributions')}>
-                  <div>
-                    <span>{t('me.questions')}</span>
-                    <strong>{formatNumber(locale, data.questionCount)}</strong>
+                <article className="panel me-ledger-panel">
+                  <div className="panel-heading">
+                    <Link to={profilePath(user.username || user.id) + '?tab=collection'}>{t('me.recentCollections')}</Link>
+                    <strong>{formatNumber(locale, data.collectionCount)}</strong>
                   </div>
-                  <div>
-                    <span>{t('me.answers')}</span>
-                    <strong>{formatNumber(locale, data.answerCount)}</strong>
-                  </div>
-                  <div>
-                    <span>{t('me.comments')}</span>
+                  <ContentLedgerList
+                    items={data.collections}
+                    emptyText={t('me.emptyCollections')}
+                    locale={locale}
+                    t={t}
+                  />
+                </article>
+
+                <article className="panel me-ledger-panel">
+                  <div className="panel-heading">
+                    <span>{t('me.myComments')}</span>
                     <strong>{formatNumber(locale, data.commentCount)}</strong>
                   </div>
-                </section>
+                  <CommentList items={data.comments} locale={locale} t={t} />
+                </article>
+
+                <article className="panel me-ledger-panel">
+                  <div className="panel-heading">
+                    <span>{t('me.recentVotes')}</span>
+                    <strong>{formatNumber(locale, data.voteCount)}</strong>
+                  </div>
+                  <VoteList items={data.votes} locale={locale} t={t} />
+                </article>
+
+                <article className="panel me-ledger-panel">
+                  <div className="panel-heading">
+                    <span>{t('me.followedQuestions')}</span>
+                    <strong>{formatNumber(locale, data.followCount)}</strong>
+                  </div>
+                  <QuestionLedgerList
+                    items={data.follows}
+                    emptyText={t('me.emptyFollowing')}
+                    metricLabel={t('me.following')}
+                    locale={locale}
+                    t={t}
+                  />
+                </article>
 
                 <article className="panel me-ledger-panel">
                   <div className="panel-heading">
@@ -454,49 +483,6 @@ function MePage() {
                   </div>
                   <AnswerList items={data.answers} locale={locale} t={t} />
                 </article>
-
-                <article className="panel me-ledger-panel">
-                  <div className="panel-heading">
-                    <span>{t('me.myComments')}</span>
-                    <strong>{formatNumber(locale, data.commentCount)}</strong>
-                  </div>
-                  <CommentList items={data.comments} locale={locale} t={t} />
-                </article>
-
-                <article className="panel me-ledger-panel">
-                  <div className="panel-heading">
-                    <Link to={profilePath(user.username || user.id) + '?tab=collection'}>{t('me.recentCollections')}</Link>
-                    <strong>{formatNumber(locale, data.collectionCount)}</strong>
-                  </div>
-                  <ContentLedgerList
-                    items={data.collections}
-                    emptyText={t('me.emptyCollections')}
-                    locale={locale}
-                    t={t}
-                  />
-                </article>
-
-                <article className="panel me-ledger-panel">
-                  <div className="panel-heading">
-                    <span>{t('me.followedQuestions')}</span>
-                    <strong>{formatNumber(locale, data.followCount)}</strong>
-                  </div>
-                  <QuestionLedgerList
-                    items={data.follows}
-                    emptyText={t('me.emptyFollowing')}
-                    metricLabel={t('me.following')}
-                    locale={locale}
-                    t={t}
-                  />
-                </article>
-
-                <article className="panel me-ledger-panel">
-                  <div className="panel-heading">
-                    <span>{t('me.recentVotes')}</span>
-                    <strong>{formatNumber(locale, data.voteCount)}</strong>
-                  </div>
-                  <VoteList items={data.votes} locale={locale} t={t} />
-                </article>
               </section>
             </section>
           </>
@@ -506,4 +492,7 @@ function MePage() {
   );
 }
 
-export default MePage;
+export default function AccountScopedMePage() {
+  const account = useAccountKey();
+  return <MePage key={account ?? 'guest'} />;
+}

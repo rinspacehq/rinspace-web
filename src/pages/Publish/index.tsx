@@ -1,3 +1,4 @@
+import LoginLink from '@/components/LoginLink';
 import TexlyreEntry from '@/features/publish/TexlyreMarkdownEntry';
 import { Icon, AnimateButton, useNoticeToasts } from 'components/ui';
 import { type ChangeEvent, type FormEvent, useEffect, useMemo, useState } from 'react';
@@ -867,7 +868,7 @@ export function PublishForm({ mode }: PublishPageProps) {
           <article className="panel publish-editor-panel">
             {!signedIn ? (
               <Alert className="notice danger">
-                <Link to="/#login">{t('publishPage.signIn')}</Link>
+                <LoginLink>{t('publishPage.signIn')}</LoginLink>
               </Alert>
             ) : null}
             {loadingEdit ? (

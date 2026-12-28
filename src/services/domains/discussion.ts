@@ -1,1 +1,1 @@
-export { loadDiscussionFeed, loadDynamicFeed, loadAnnouncementFeed, createComment, loadComments, updateComment, deleteComment, recoverComment, followTarget, switchCollection, likePost, postAnswerStyleVote, recordContentShare, repostContent } from '../feed';
+export { loadDiscussionFeed, loadDynamicFeed, loadAnnouncementFeed, createComment, loadComments, updateComment, deleteComment, recoverComment, followTarget, switchCollection, likePost, postAnswerStyleVote, recordContentShare } from '../feed';

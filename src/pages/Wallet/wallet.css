@@ -407,3 +407,19 @@
 @media (max-width: 385px) {
   .wallet-types:lang(zh) .rin-animate-tab { flex-basis: 22%; }
 }
+
+.wallet-quote {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .5rem;
+  flex-wrap: wrap;
+  color: var(--rin-ink);
+}
+.wallet-quote details { font-size: .875rem; }
+.wallet-quote details[open] { flex-basis: 100%; }
+.wallet-quote summary { cursor: pointer; color: var(--rin-accent, var(--rin-ink)); }
+.wallet-quote details p { margin: .35rem 0 0; }
+.wallet-transaction-value[data-posted="false"] { display: flex; flex-direction: column; align-items: flex-end; }
+.wallet-transaction-value[data-posted="false"] .wallet-state { order: -1; font-weight: 600; color: var(--rin-ink); }
+.wallet-transaction-value .wallet-requested { color: var(--rin-ink-muted); font-size: .8rem; }

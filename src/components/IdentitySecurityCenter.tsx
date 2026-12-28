@@ -31,7 +31,8 @@ function validDate(value: string | undefined) {
 }
 
 export default function IdentitySecurityCenter() {
-  const { t } = useFeatureTranslation('settings');
+  const { t, i18n } = useFeatureTranslation('settings');
+  const [expanded, setExpanded] = useState(false);
   const [devices, setDevices] = useState<IdentityDeviceSession[]>([]);
   const [credentials, setCredentials] = useState<IdentityPersonalCredential[]>([]);
   const [loading, setLoading] = useState(true);
@@ -42,9 +43,9 @@ export default function IdentitySecurityCenter() {
   const [code, setCode] = useState('');
   const [phone, setPhone] = useState('');
 
-  const dateFormatter = useMemo(() => new Intl.DateTimeFormat(undefined, {
+  const dateFormatter = useMemo(() => new Intl.DateTimeFormat(i18n.resolvedLanguage, {
     dateStyle: 'medium', timeStyle: 'short',
-  }), []);
+  }), [i18n.resolvedLanguage]);
   const formatDate = (value: string | undefined) => {
     const parsed = validDate(value);
     return parsed ? dateFormatter.format(parsed) : t('security.unknownTime');
@@ -115,6 +116,12 @@ export default function IdentitySecurityCenter() {
   };
 
   const activeDevices = devices.filter((item) => !item.revoked);
+  const orderedDevices = [...devices].sort((left, right) =>
+    Number(right.current) - Number(left.current) ||
+    Number(left.revoked) - Number(right.revoked) ||
+    (validDate(right.lastActiveAt || right.createdAt)?.getTime() ?? 0) -
+      (validDate(left.lastActiveAt || left.createdAt)?.getTime() ?? 0));
+  const shownDevices = expanded ? orderedDevices : orderedDevices.slice(0, 3);
   const activeCredentials = credentials.filter((item) => item.state === 'active');
 
   return (
@@ -138,8 +145,8 @@ export default function IdentitySecurityCenter() {
               <h3>{t('security.devices.heading')}</h3>
               <p>{t('security.devices.detail')}</p>
             </div>
-            <ul className="identity-security-list" aria-label={t('security.devices.listLabel')}>
-              {devices.map((device) => (
+            <ul id="browser-devices" className="identity-security-list" aria-label={t('security.devices.listLabel')}>
+              {shownDevices.map((device) => (
                 <li key={device.sid} className="identity-security-row">
                   <div>
                     <strong>{device.clientLabel || t('security.devices.unknown')}</strong>
@@ -160,6 +167,11 @@ export default function IdentitySecurityCenter() {
                 </li>
               ))}
             </ul>
+            {devices.length > 3 ? (
+              <Button type="button" aria-expanded={expanded} aria-controls="browser-devices" onClick={() => setExpanded(!expanded)}>
+                {expanded ? t('security.devices.collapse') : t('security.devices.expand', { total: devices.length })}
+              </Button>
+            ) : null}
             {activeDevices.length ? (
               <Button className="identity-security-danger" type="button" disabled={Boolean(busy)} onClick={() => void start(
                 'sessions_revoke_all', 'all_sessions', t('security.devices.revokeAll'), revokeAllIdentityDevices,

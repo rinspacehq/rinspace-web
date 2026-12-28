@@ -1,3 +1,4 @@
+import { graphLabels } from '@/utils/graphLabels';
 import { AnimateGithubStars, AnimateTabs, AnimateTabsList, AnimateTabsTrigger, Icon, UserPresenceAvatar, type UserPresenceAvatarItem, useNoticeToasts } from 'components/ui';
 import { publicEnv } from '@/app/config/env';
 import type { TFunction } from 'i18next';
@@ -716,6 +717,10 @@ function KnowledgeGraphPanel({
     () => graphNeighborIDs(graph, selectedID),
     [graph, selectedID],
   );
+  const labels = useMemo(
+    () => graphLabels(layout.nodes, selectedID, neighborIDs),
+    [layout.nodes, selectedID, neighborIDs],
+  );
   const clampScale = (value: number) => Math.min(2.8, Math.max(0.45, value));
 
   const handleWheel = useCallback((event: globalThis.WheelEvent) => {
@@ -841,11 +846,13 @@ function KnowledgeGraphPanel({
                       onSelectNode(node);
                     }
                   }}
+                  aria-label={node.label}
                   role="button"
                   tabIndex={0}
                 >
+                  <title>{node.label}</title>
                   <circle r={node.radius} />
-                  <text y={node.radius + 15}>{node.label.slice(0, 18)}</text>
+                  {labels.has(node.id) && <text y={node.radius + 15}>{labels.get(node.id)}</text>}
                 </g>
               ))}
             </g>

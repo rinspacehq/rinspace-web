@@ -290,6 +290,22 @@ export default function SiteTopbar({
     useState<PublishDialogMode>("blog");
   const [tagCreateDialogOpen, setTagCreateDialogOpen] = useState(false);
   const [tweetComposerOpen, setTweetComposerOpen] = useState(false);
+  const [sharedStatus, setSharedStatus] = useState("");
+  useEffect(() => {
+    const share = (event: Event) => {
+      const id = (event as CustomEvent<unknown>).detail;
+      if (tweetComposerOpen || typeof id !== "string" || !id) return;
+      if (!user) {
+        setAuthDialogOpen(true);
+        return;
+      }
+      const path = (publicEnv.publicBasePath || "") + "/s/" + encodeURIComponent(id);
+      setSharedStatus(window.location.origin + path);
+      setTweetComposerOpen(true);
+    };
+    window.addEventListener("rinspace-share-status", share);
+    return () => window.removeEventListener("rinspace-share-status", share);
+  }, [tweetComposerOpen, user]);
 
   const currentDisplayName =
     profile?.nickname ||
@@ -496,10 +512,15 @@ export default function SiteTopbar({
   }, [cachedSnapshot, refreshSession]);
 
   useEffect(() => {
-    if (location.hash !== "#login" || sessionPresentation !== "anonymous")
+    if (location.hash !== "#login" && location.hash !== "#compose-tweet") return;
+    if (sessionPresentation === "restoring") return;
+    if (sessionPresentation === "anonymous") {
+      setAuthDialogOpen(true);
       return;
-    setAuthDialogOpen(true);
-  }, [location.hash, sessionPresentation]);
+    }
+    if (location.hash === "#compose-tweet") setTweetComposerOpen(true);
+    navigate(location.pathname + location.search, { replace: true, preventScrollReset: true });
+  }, [location, navigate, sessionPresentation]);
 
   useEffect(() => {
     if (authRequestVersion < 1 || sessionPresentation !== "anonymous") return;
@@ -661,6 +682,9 @@ export default function SiteTopbar({
 
   const closeAuthDialog = () => {
     if (authBusy) return;
+    if (location.hash === "#login" || location.hash === "#compose-tweet") {
+      navigate(location.pathname + location.search, { replace: true, preventScrollReset: true });
+    }
     setAuthDialogOpen(false);
     setAuthError("");
     setAuthStatus("");
@@ -1276,10 +1300,15 @@ export default function SiteTopbar({
         }}
       />
       <TweetComposerDialog
+        key={sharedStatus}
+        initialText={sharedStatus}
         open={tweetComposerOpen}
         displayName={currentDisplayName}
         avatarUrl={avatarDataUrl || undefined}
-        onClose={() => setTweetComposerOpen(false)}
+        onClose={() => {
+          setTweetComposerOpen(false);
+          setSharedStatus("");
+        }}
       />
       {publicEnv.localRealClient ? (
         <LocalAuthorizationDialog

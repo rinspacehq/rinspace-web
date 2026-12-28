@@ -18,6 +18,8 @@
     "content": "Content"
   },
   "directory": {
+    "loadMore": "Load more",
+    "retry": "Retry",
     "sort": "Directory sorting",
     "noResults": "No results",
     "modes": {
@@ -116,9 +118,8 @@
     "tag": {
       "documentTitle": "Tags · Rinspace",
       "governanceTitle": "Knowledge directory",
-      "governanceDescription": "Browse by semantic parent and review unclassified tags, pending reviews, and repository issues.",
       "create": "Create tag",
-      "maintenanceViews": "Knowledge maintenance views",
+      "maintenanceViews": "Filters and maintenance",
       "views": {
         "all": "All knowledge",
         "unclassified": "Unclassified",
@@ -131,7 +132,6 @@
       "clear": "Clear",
       "browsingParent": "Browsing direct children of tag #{{id}}",
       "emptyView": "No tags in this view",
-      "usageMissing": "No usage scope has been added.",
       "repository": "Repository: {{state}}",
       "parent": "Parent #{{id}}",
       "unclassified": "Unclassified",
@@ -162,9 +162,6 @@
       "documentTitle": "Search · Rinspace",
       "queryDocumentTitle": "{{query}} · Search · Rinspace",
       "heading": "Search",
-      "resultCount_one": "{{displayCount}} result",
-      "resultCount_other": "{{displayCount}} results",
-      "enterKeywords": "Enter keywords",
       "placeholder": "Search",
       "submit": "Search",
       "typesLabel": "Search types",

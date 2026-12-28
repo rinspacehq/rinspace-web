@@ -26,8 +26,12 @@ const badgeIconClass: Record<string, IconName> = {
   vote: 'hand-thumbs-up',
 };
 
-function flattenBadges(groups: BadgeGroup[]) {
-  return groups.flatMap((group) => group.badges.map((badge) => ({ ...badge, groupName: group.group_name })));
+const historicalBadges = new Set(['first-question', 'first-answer', 'accepted-answer']);
+
+function badgeName(t: IdentityTranslation, badge: BadgeListItem) {
+  // This award counts comments, not new discussion posts. Preserve custom names.
+  return badge.id === 'active-commenter' && badge.name === t('badges.originalCommenter', { lng: 'zh-CN' })
+    ? t('badges.commenter') : badge.name;
 }
 
 function badgeIcon(icon: string) {
@@ -75,7 +79,16 @@ function BadgesPage() {
   const [error, setError] = useState('');
   const [detailError, setDetailError] = useState('');
 
-  const badges = useMemo(() => flattenBadges(groups), [groups]);
+  const directory = useMemo(() => {
+    const current = groups.map((group) => ({
+      ...group,
+      badges: group.badges.filter((badge) => !historicalBadges.has(badge.id)),
+    })).filter((group) => group.badges.length);
+    const history = groups.flatMap((group) => group.badges.filter((badge) => historicalBadges.has(badge.id)));
+    if (history.length) current.push({ group_name: t('badges.historical'), badges: history });
+    return current;
+  }, [groups, t]);
+  const badges = useMemo(() => directory.flatMap((group) => group.badges), [directory]);
   const totalAwards = useMemo(() => badges.reduce((total, badge) => total + badge.award_count, 0), [badges]);
   const activeId = selectedId || badges[0]?.id || '';
 
@@ -91,12 +104,6 @@ function BadgesPage() {
       .then((nextGroups) => {
         if (cancelled) return;
         setGroups(nextGroups);
-        if (!selectedId) {
-          const firstBadge = flattenBadges(nextGroups)[0];
-          if (firstBadge) {
-            setSearchParams({ id: firstBadge.id }, { replace: true });
-          }
-        }
       })
       .catch((loadError) => {
         if (!cancelled) {
@@ -111,7 +118,7 @@ function BadgesPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedId, setSearchParams]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -121,6 +128,8 @@ function BadgesPage() {
       return undefined;
     }
 
+    setSelectedBadge(null);
+    setAwards([]);
     setDetailLoading(true);
     setDetailError('');
     void Promise.all([
@@ -152,7 +161,7 @@ function BadgesPage() {
     setSearchParams({ id: badge.id });
   };
 
-  const renderBadge = (badge: BadgeListItem & { groupName: string }) => (
+  const renderBadge = (badge: BadgeListItem) => (
     <AnimateButton unstyled
       type="button"
       className={`badge-tile${badge.id === activeId ? ' active' : ''}`}
@@ -163,8 +172,8 @@ function BadgesPage() {
         <Icon name={badgeIcon(badge.icon)} />
       </span>
       <span>
-        <strong>{badge.name}</strong>
-        <small>{badge.groupName} · {levelLabel(t, badge.level)}</small>
+        <strong>{badgeName(t, badge)}</strong>
+        <small>{levelLabel(t, badge.level)}</small>
       </span>
       <em>{formatNumber(locale, badge.award_count)}</em>
     </AnimateButton>
@@ -188,20 +197,11 @@ function BadgesPage() {
 
       <main className="badge-shell">
         <section className="panel directory-toolbar badge-toolbar">
-          <div className="detail-kicker">
-            <span>{t('badges.title')}</span>
-            <strong>
-              {loading
-                ? t('shared.syncing')
-                : t('badges.badgeCount', { count: badges.length, displayCount: formatNumber(locale, badges.length) })}
-            </strong>
-          </div>
           <h1>{t('badges.wall')}</h1>
-          <p />
           <div className="badge-stats" aria-label={t('badges.statsLabel')}>
-            <span><strong>{groups.length ? formatNumber(locale, groups.length) : '—'}</strong> {t('badges.groups')}</span>
+            <span><strong>{directory.length ? formatNumber(locale, directory.length) : '—'}</strong> {t('badges.groups')}</span>
             <span><strong>{badges.length ? formatNumber(locale, badges.length) : '—'}</strong> {t('badges.badges')}</span>
-            <span><strong>{totalAwards ? formatNumber(locale, totalAwards) : '—'}</strong> {t('badges.awards')}</span>
+            <span><strong>{!loading ? formatNumber(locale, totalAwards) : '—'}</strong> {t('badges.awards')}</span>
           </div>
         </section>
 
@@ -210,7 +210,6 @@ function BadgesPage() {
             <div className="panel-heading large">
               <div>
                 <span>{t('badges.available')}</span>
-                <strong>{formatNumber(locale, badges.length)}</strong>
               </div>
               <Link to="/notifications">{t('badges.notifications')}</Link>
             </div>
@@ -221,14 +220,14 @@ function BadgesPage() {
               <div className="state-strip">{t('badges.empty')}</div>
             ) : null}
             <div className="badge-group-list">
-              {groups.map((group) => (
+              {directory.map((group) => (
                 <section className="badge-group" key={group.group_name}>
                   <div className="stream-card-head">
                     <span>{group.group_name}</span>
                     <strong>{formatNumber(locale, group.badges.length)}</strong>
                   </div>
                   <div className="badge-tile-grid">
-                    {group.badges.map((badge) => renderBadge({ ...badge, groupName: group.group_name }))}
+                    {group.badges.map(renderBadge)}
                   </div>
                 </section>
               ))}
@@ -249,7 +248,7 @@ function BadgesPage() {
                   <span className="badge-symbol large">
                     <Icon name={badgeIcon(selectedBadge.icon)} />
                   </span>
-                  <h2>{selectedBadge.name}</h2>
+                  <h2>{badgeName(t, selectedBadge)}</h2>
                   <p>{selectedBadge.description}</p>
                   <dl className="detail-stats">
                     <div>

@@ -194,21 +194,23 @@ function TagsPage() {
           <div className="panel-heading large">
             <div>
               <h1 id="tag-governance-directory-title">{t('pages.tag.governanceTitle')}</h1>
-              <p>{t('pages.tag.governanceDescription')}</p>
             </div>
             <Link className="tag-directory-create" to="/tags/new"><Icon name="plus-circle" />{t('pages.tag.create')}</Link>
           </div>
-          <div className="tag-governance-toolbar">
-            <nav aria-label={t('pages.tag.maintenanceViews')}>
-              {governanceViews.map((view) => <AnimateButton unstyled key={view} type="button" className={governanceView === view ? 'active' : ''} aria-pressed={governanceView === view} onClick={() => updateGovernanceView(view)}>{t(`pages.tag.views.${view}`)}</AnimateButton>)}
-            </nav>
-            <form onSubmit={(event) => { event.preventDefault(); browseParent(); }}>
-              <label htmlFor="tag-parent-browse">{t('pages.tag.parentId')}</label>
-              <input id="tag-parent-browse" inputMode="numeric" pattern="[0-9]*" value={parentInput} onChange={(event) => setParentInput(event.target.value)} placeholder={t('pages.tag.parentPlaceholder')} />
-              <AnimateButton unstyled type="submit"><Icon name="search" />{t('pages.tag.browse')}</AnimateButton>
-              {parentTagId ? <AnimateButton unstyled type="button" onClick={() => { setParentInput(''); const params = new URLSearchParams(searchParams); params.delete('parent'); setSearchParams(params); }}>{t('pages.tag.clear')}</AnimateButton> : null}
-            </form>
-          </div>
+          <details className="tag-filters" open={governanceView !== 'all' || !!parentTagId}>
+            <summary>{t('pages.tag.maintenanceViews')}</summary>
+            <div className="tag-governance-toolbar">
+              <nav aria-label={t('pages.tag.maintenanceViews')}>
+                {governanceViews.map((view) => <AnimateButton unstyled key={view} type="button" className={governanceView === view ? 'active' : ''} aria-pressed={governanceView === view} onClick={() => updateGovernanceView(view)}>{t(`pages.tag.views.${view}`)}</AnimateButton>)}
+              </nav>
+              <form onSubmit={(event) => { event.preventDefault(); browseParent(); }}>
+                <label htmlFor="tag-parent-browse">{t('pages.tag.parentId')}</label>
+                <input id="tag-parent-browse" inputMode="numeric" pattern="[0-9]*" value={parentInput} onChange={(event) => setParentInput(event.target.value)} placeholder={t('pages.tag.parentPlaceholder')} />
+                <AnimateButton unstyled type="submit"><Icon name="search" />{t('pages.tag.browse')}</AnimateButton>
+                {parentTagId ? <AnimateButton unstyled type="button" onClick={() => { setParentInput(''); const params = new URLSearchParams(searchParams); params.delete('parent'); setSearchParams(params); }}>{t('pages.tag.clear')}</AnimateButton> : null}
+              </form>
+            </div>
+          </details>
           {parentTagId ? <p className="tag-directory-context"><Icon name="link-45deg" />{t('pages.tag.browsingParent', { id: formatNumber(resolvedLocale, parentTagId) })}</p> : null}
           {governanceLoading && !governanceItems.length ? <LoadingState variant="panel" /> : null}
           {!governanceLoading && !governanceItems.length ? <div className="state-strip">{t('pages.tag.emptyView')}</div> : null}
@@ -217,18 +219,20 @@ function TagsPage() {
               <article key={item.id} className="tag-governance-card">
                 <div className="tag-governance-card-heading">
                   <Link to={tagReadPath(item.id, item.displayName)}>{item.displayName || `Tag #${item.id}`}</Link>
-                  <code>#{item.id}</code>
+                  {governanceView !== 'all' && <code>#{item.id}</code>}
                 </div>
-                <p>{item.usageScope || t('pages.tag.usageMissing')}</p>
-                <div className="tag-governance-status">
-                  <span data-state={item.lifecycleState}>{t(`pages.tag.states.${item.lifecycleState}`)}</span>
-                  <span data-state={item.reviewState}>{t(`pages.tag.states.${item.reviewState}`)}</span>
-                  <span data-state={item.repositoryState}>{t('pages.tag.repository', { state: t(`pages.tag.states.${item.repositoryState}`) })}</span>
-                </div>
-                <div className="tag-knowledge-chips">
-                  {item.parentTagIds.map((id) => <Link key={id} to={`?view=${governanceView}&parent=${id}`}>{t('pages.tag.parent', { id: formatNumber(resolvedLocale, id) })}</Link>)}
-                  {!item.parentTagIds.length ? <span>{t('pages.tag.unclassified')}</span> : null}
-                </div>
+                {item.usageScope && item.usageScope.trim() !== item.displayName?.trim() && <p>{item.usageScope}</p>}
+                {governanceView !== 'all' && <>
+                  <div className="tag-governance-status">
+                    <span data-state={item.lifecycleState}>{t(`pages.tag.states.${item.lifecycleState}`)}</span>
+                    <span data-state={item.reviewState}>{t(`pages.tag.states.${item.reviewState}`)}</span>
+                    <span data-state={item.repositoryState}>{t('pages.tag.repository', { state: t(`pages.tag.states.${item.repositoryState}`) })}</span>
+                  </div>
+                  <div className="tag-knowledge-chips">
+                    {item.parentTagIds.map((id) => <Link key={id} to={`?view=${governanceView}&parent=${id}`}>{t('pages.tag.parent', { id: formatNumber(resolvedLocale, id) })}</Link>)}
+                    {!item.parentTagIds.length ? <span>{t('pages.tag.unclassified')}</span> : null}
+                  </div>
+                </>}
               </article>
             ))}
           </div>

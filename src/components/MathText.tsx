@@ -261,7 +261,7 @@ function stripHiddenHtmlComments(text: string) {
   return text.replace(/<!--\s*rin-quiver[\s\S]*?-->/g, '');
 }
 
-function tokenizeMath(text: string): MathToken[] {
+function tokenizeMath(text: string, excerpt = false): MathToken[] {
   const source = stripHiddenHtmlComments(text);
   const tokens: MathToken[] = [];
   let index = 0;
@@ -334,6 +334,11 @@ function tokenizeMath(text: string): MathToken[] {
     const contentStart = index + delimiter.open.length;
     const contentEnd = findClosingDelimiter(source, contentStart, delimiter.close);
     if (contentEnd === -1) {
+      // Search snippets may end inside a formula. Preserve currency and ordinary prose.
+      if (excerpt && (delimiter.open !== '$' || /[\\^_{}=]/.test(source.slice(contentStart)))) {
+        textBuffer = textBuffer.trimEnd() + '…';
+        break;
+      }
       textBuffer += delimiter.open;
       index = contentStart;
       continue;
@@ -572,9 +577,9 @@ function mathBlocks(text: string): MathBlock[] {
   return blocks;
 }
 
-export function MathInline({ text }: MathTextProps) {
+export function MathInline({ text, excerpt = false }: MathTextProps & { excerpt?: boolean }) {
   const { t } = useFeatureTranslation('common');
-  const children: ReactNode[] = tokenizeMath(text).map((token, tokenIndex) =>
+  const children: ReactNode[] = tokenizeMath(text, excerpt).map((token, tokenIndex) =>
     token.kind === 'image' ? (
       <span key={`${token.kind}-${tokenIndex}`}>{token.alt || token.value}</span>
     ) : token.kind === 'diagram' ? (

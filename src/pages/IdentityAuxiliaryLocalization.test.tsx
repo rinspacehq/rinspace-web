@@ -308,6 +308,19 @@ describe('identity auxiliary localization', () => {
     expect(vi.mocked(loadNotificationPage).mock.calls.at(-1)?.[0]?.inboxType).toBe('tips');
   });
 
+  it('keeps the total independent of the active notification section', async () => {
+    await ensureLocaleNamespaces('en', ['identity']);
+    await switchLanguage('en');
+    vi.mocked(loadNotificationStatus).mockResolvedValue({
+      inbox: 2, system: 1, achievement: 1, revision: 0, canRevision: false,
+    });
+    const view = shell(<NotificationsPage />, '/notifications');
+    expect(await view.findByText('3 unread')).toBeTruthy();
+    fireEvent.click(view.getByRole('button', { name: /System notifications/ }));
+    expect(await view.findByText('1 total · 1 unread')).toBeTruthy();
+    expect(view.getByText('3 unread')).toBeTruthy();
+  });
+
   it('localizes wallet delivery notifications without exposing server copy or fiat amounts', async () => {
     vi.mocked(loadNotificationPage).mockResolvedValue({
       count: 2,
@@ -371,6 +384,7 @@ describe('identity auxiliary localization', () => {
     expect(view.getByText('Reader One 打赏了你的作品。')).toBeTruthy();
     expect(view.getByText('充值已到账。')).toBeTruthy();
     expect(view.getByText('善功钱包')).toBeTruthy();
+    expect(view.container.textContent).not.toMatch(/objects[.]wallet|11111111-1111|#question-1/);
     expect(view.queryByText(/人民币|¥/)).toBeNull();
   });
 
@@ -387,6 +401,23 @@ describe('identity auxiliary localization', () => {
 
     expect((view.getByLabelText('对象 ID') as HTMLInputElement).value).toBe('987');
     expect(view.getByRole('button', { name: /查看历史/ })).toBeTruthy();
+  });
+
+  it('keeps earned question badges in the archive and prioritizes current comments', async () => {
+    await ensureLocaleNamespaces('zh-CN', ['identity']);
+    await switchLanguage('zh-CN');
+    const common = { icon: 'comment', level: 1, earned: true, award_count: 1 };
+    vi.mocked(loadBadges).mockResolvedValue([{
+      group_name: '协作',
+      badges: [
+        { ...common, id: 'first-question', name: '提出题目' },
+        { ...common, id: 'active-commenter', name: '参与讨论' },
+      ],
+    }]);
+    const view = shell(<BadgesPage />, '/badges');
+    expect(await view.findByText('参与评论')).toBeTruthy();
+    expect(view.getByText('提出题目').closest('section')?.textContent).toContain('历史荣誉');
+    expect(loadBadgeInfo).toHaveBeenCalledWith('active-commenter');
   });
 
   it('translates the badge directory while preserving administrator-authored badge text', async () => {

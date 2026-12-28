@@ -18,11 +18,11 @@ import type { ActivityTimelineEntry, ActivityTimelineRevisionDetail, ActivityTim
 import { answerPath, contentPath } from '@/utils/routes';
 
 const objectTypeOptions: RevisionObjectType[] = [
+  'blog',
   'question',
   'answer',
   'comment',
   'tag',
-  'blog',
   'discussion',
   'dynamic',
   'forum',
@@ -59,7 +59,7 @@ type RevisionChangeSummary = {
 };
 
 function normalizeObjectType(value: string | null): RevisionObjectType {
-  return objectTypeOptions.some((option) => option === value) ? (value as RevisionObjectType) : 'question';
+  return objectTypeOptions.some((option) => option === value) ? (value as RevisionObjectType) : 'blog';
 }
 
 function objectLink(info: ActivityTimelineObjectInfo | null, objectType: RevisionObjectType, objectId: string) {
@@ -482,6 +482,7 @@ function ActivityTimelinePage() {
   const requestedRevisionId = searchParams.get('revision_id') || searchParams.get('revisionId') || '';
   const [draftType, setDraftType] = useState<RevisionObjectType>(objectType);
   const [draftId, setDraftId] = useState(objectId);
+  const [invalidLookup, setInvalidLookup] = useState(false);
   const [objectInfo, setObjectInfo] = useState<ActivityTimelineObjectInfo | null>(null);
   const [timeline, setTimeline] = useState<ActivityTimelineEntry[]>([]);
   const [selectedRevisionId, setSelectedRevisionId] = useState('');
@@ -501,6 +502,7 @@ function ActivityTimelinePage() {
   useEffect(() => {
     setDraftType(objectType);
     setDraftId(objectId);
+    setInvalidLookup(false);
   }, [objectId, objectType]);
 
   useEffect(() => {
@@ -601,47 +603,63 @@ function ActivityTimelinePage() {
 
   const submitLookup = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    updateParams(draftType, draftId);
+    const value = draftId.trim();
+    if (/^[1-9]\d*$/.test(value)) {
+      setInvalidLookup(false);
+      updateParams(draftType, value);
+      return;
+    }
+    // Parse locally. Only the type and numeric identifier reach the timeline API.
+    const match = value.match(/^(?:https?:\/\/rinspace\.com)?\/(a|q|d|s|tags)\/([1-9]\d*)(?:[/?#]|$)/i);
+    if (!match) {
+      setInvalidLookup(true);
+      return;
+    }
+    const kinds: Record<string, RevisionObjectType> = { a: 'blog', q: 'question', d: 'discussion', s: 'dynamic', tags: 'tag' };
+    setInvalidLookup(false);
+    updateParams(kinds[match[1].toLowerCase()], match[2]);
   };
 
   return (
     <>
-      <Helmet title={`${title} - ${t('activity.titleSuffix')} - ${t('navigation:brandName')}`} />
+      <Helmet title={`${objectId ? title + ' - ' : ''}${t('activity.titleSuffix')} - ${t('navigation:brandName')}`} />
       <SiteTopbar />
 
       <main className="activity-shell">
         <section className="panel directory-toolbar activity-toolbar">
-          <div className="detail-kicker">
-            <span>{t('activity.kicker')}</span>
-            <strong>
-              {loading
-                ? t('shared.syncing')
-                : t('activity.eventCount', { count: timeline.length, displayCount: formatNumber(locale, timeline.length) })}
-            </strong>
-          </div>
+          {objectId && (
+            <div className="detail-kicker">
+              <span>{t('activity.kicker')}</span>
+              <strong>
+                {loading
+                  ? t('shared.syncing')
+                  : t('activity.eventCount', { count: timeline.length, displayCount: formatNumber(locale, timeline.length) })}
+              </strong>
+            </div>
+          )}
           <h1><MathInline text={title} /></h1>
-          <p />
           <form
             className="directory-search activity-lookup-form"
             onSubmit={submitLookup}
           >
-            <select value={draftType} onChange={(event) => setDraftType(event.currentTarget.value as RevisionObjectType)}>
+            <select aria-label={t('activity.type')} value={draftType} onChange={(event) => setDraftType(event.currentTarget.value as RevisionObjectType)}>
               {objectTypeOptions.map((option) => (
                 <option key={option} value={option}>{identityObjectTypeLabel(t, option)}</option>
               ))}
             </select>
             <input
               value={draftId}
-              inputMode="numeric"
-              placeholder={t('activity.objectId')}
+              aria-invalid={invalidLookup}
+              placeholder={t('activity.lookup')}
               aria-label={t('activity.objectId')}
-              onChange={(event) => setDraftId(event.currentTarget.value)}
+              onChange={(event) => { setDraftId(event.currentTarget.value); setInvalidLookup(false); }}
             />
             <AnimateButton unstyled type="submit" disabled={!draftId.trim()}>
               <Icon name="clock-history" />
               {t('activity.viewHistory')}
             </AnimateButton>
           </form>
+          {invalidLookup && <p role="alert">{t('activity.invalid')}</p>}
         </section>
 
         {objectId ? <section className="activity-grid">

@@ -1,6 +1,7 @@
 import { Icon, AnimateButton, useNoticeToasts } from 'components/ui';
-import { useEffect, useMemo, useState } from 'react';
-import { Alert } from '@/components/ui/compat';
+import { useMemo, useState } from 'react';
+import { useDirectoryPages } from '@/features/content/useDirectoryPages';
+import { Button } from '@/components/ui/compat';
 import { Helmet } from 'react-helmet-async';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -22,7 +23,6 @@ import { loadBookFeed } from '@/services/domains/book';
 import CollectionLibrary from '@/features/collections/CollectionLibrary';
 import { useBookmarkActions, useBookmarkOwner, useBookmarkUpdates, useSavedPosts } from '@/features/collections/useBookmarks';
 import type { FeedItem } from '@/services/contracts';
-import { messageFromError } from '@/services/errors';
 import { useRinPageContext } from '@/utils/rinPageContext';
 import { contentPath, profilePath as routeProfilePath } from '@/utils/routes';
 
@@ -98,15 +98,15 @@ function bookPath(item: FeedItem) {
   return contentPath('book', item.id, item.title);
 }
 
-function uniqueBookItems(items: FeedItem[]) {
-  const seen = new Set<string>();
-  const next: FeedItem[] = [];
-  items.forEach((item) => {
-    if (item.type !== 'book' || seen.has(item.id)) return;
-    seen.add(item.id);
-    next.push(item);
-  });
-  return next;
+async function loadDirectory(mode: DirectoryMode, page: number, size: number) {
+  if (mode === 'following') {
+    const [feed, books] = await Promise.all([
+      loadHomeFeed({ mode: 'following', size: 60 }),
+      loadBookFeed({ order: 'recommend', size }),
+    ]);
+    return [...feed.stream, ...books.items.filter((item) => item.isFollowed)];
+  }
+  return (await loadBookFeed({ order: bookOrderForMode(mode), page, size })).items;
 }
 
 function bookOrderForMode(mode: DirectoryMode) {
@@ -132,6 +132,7 @@ function BookCard({ item, isCollected, collectionBusy, onCollect }: BookCardProp
   const { t } = useFeatureTranslation('discovery');
   const { resolvedLocale } = useLanguage();
   const book = item.book;
+  const [failedCover, setFailedCover] = useState<string>();
   const footerMetrics = bookMetricsForItem(item);
   const metricLabel = (metric: BookMetric) => {
     if (metric.kind === 'score') {
@@ -153,8 +154,8 @@ function BookCard({ item, isCollected, collectionBusy, onCollect }: BookCardProp
   return (
     <article className="home-book-card">
       <Link className="home-book-cover" to={bookPath(item)} aria-label={t('pages.book.view', { title: item.title })}>
-        {item.coverUrl ? (
-          <img src={item.coverUrl} alt="" loading="lazy" />
+        {item.coverUrl && item.coverUrl !== failedCover ? (
+          <img src={item.coverUrl} alt="" loading="lazy" onError={() => setFailedCover(item.coverUrl)} />
         ) : (
           <Icon name="book" />
         )}
@@ -238,9 +239,7 @@ export default function BooksPage() {
   const { resolvedLocale } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const mode = normalizeDirectoryMode(searchParams.get('mode') || searchParams.get('order'));
-  const [items, setItems] = useState<FeedItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const { items, loading, error, more, failed, next, setItems, setError } = useDirectoryPages(mode, loadDirectory, 'book');
   const bookmarks = useBookmarkActions();
   const account = useBookmarkOwner();
   const collectedItems = useSavedPosts(mode === 'saved' ? [] : items, account);
@@ -253,38 +252,6 @@ export default function BooksPage() {
   useNoticeToasts({
     error,
   });
-  useEffect(() => {
-    if (mode === 'saved') return;
-    let cancelled = false;
-    setLoading(true);
-    setError('');
-    const loader = mode === 'following'
-          ? Promise.all([
-              loadHomeFeed({ mode: 'following', size: 60 }),
-              loadBookFeed({ order: 'recommend', size: 36 }),
-            ]).then(([feed, books]) => uniqueBookItems([
-              ...feed.stream,
-              ...books.items.filter((item) => item.isFollowed),
-            ]))
-          : loadBookFeed({ order: bookOrderForMode(mode), size: 36 })
-              .then((response) => response.items);
-    void loader
-      .then((nextItems) => {
-        if (!cancelled) setItems(uniqueBookItems(nextItems));
-      })
-      .catch((loadError) => {
-        if (!cancelled) {
-          setItems([]);
-          setError(messageFromError(loadError, 'discovery.booksLoadFailed'));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [mode]);
 
   useRinPageContext(
     useMemo(() => ({
@@ -342,7 +309,7 @@ export default function BooksPage() {
             <CollectionLibrary only="book" />
           ) : loading && !items.length ? (
             <LoadingState variant="strip" />
-          ) : items.length ? (
+          ) : failed && !items.length ? null : items.length ? (
           <div className="home-book-grid books-page-grid directory-stream-grid">
             {items.map((item) => (
               <BookCard
@@ -364,6 +331,13 @@ export default function BooksPage() {
             </div>
           </div>
         )}
+          {mode !== 'saved' && (more || failed) && (
+            <div className="directory-next-page">
+              <Button type="button" onClick={next} disabled={loading}>
+                {failed ? t('directory.retry') : t('directory.loadMore')}
+              </Button>
+            </div>
+          )}
         </article>
       </main>
     </>

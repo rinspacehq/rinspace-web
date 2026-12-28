@@ -1,3 +1,4 @@
+import { responseCachePrefix, writeCachedSnapshot } from "./responseCache";
 import { publicEnv } from "@/app/config/env";
 import { beginEditorOpenTrace } from "@/utils/editorOpenTrace";
 import {
@@ -22,7 +23,6 @@ export type CachedSnapshot<T> = {
 };
 
 const responseCacheVersion = 1;
-const responseCachePrefix = "rinspace-response-cache";
 
 export type ContentType =
   | "blog"
@@ -619,7 +619,6 @@ const answerNotificationPageEndpoint = `${publicEnv.publicBasePath || ""}/api/no
 const answerNotificationStatusEndpoint = `${publicEnv.publicBasePath || ""}/api/notification/status`;
 const answerNotificationReadStateEndpoint = `${publicEnv.publicBasePath || ""}/api/notification/read/state`;
 const answerNotificationReadStateAllEndpoint = `${publicEnv.publicBasePath || ""}/api/notification/read/state/all`;
-const repostEndpoint = `${publicEnv.publicBasePath || ""}/api/reposts`;
 const repostUsersEndpoint = `${publicEnv.publicBasePath || ""}/api/reposts/users`;
 const reportEndpoint = `${publicEnv.publicBasePath || ""}/api/reports`;
 const answerReportEndpoint = `${publicEnv.publicBasePath || ""}/api/report`;
@@ -2547,12 +2546,6 @@ export type CollectionFolderPage = {
   count: number;
 };
 
-export type RepostContentInput = {
-  targetType: Exclude<ContentType, "task" | "tag">;
-  targetId?: number;
-  slug?: string;
-  body?: string;
-};
 
 export type ReportTargetInput = {
   targetType:
@@ -4565,20 +4558,6 @@ function readCachedSnapshot<T>(
   } catch {
     window.localStorage.removeItem(key);
     return null;
-  }
-}
-
-function writeCachedSnapshot<T>(key: string, data: T) {
-  try {
-    window.localStorage.setItem(
-      key,
-      JSON.stringify({
-        cachedAt: Date.now(),
-        data,
-      }),
-    );
-  } catch {
-    // localStorage can be full or disabled; network data should still render.
   }
 }
 
@@ -9363,7 +9342,7 @@ export async function loadCollectionFolderPage(
       isRecord(payload) && typeof payload.message === "string"
         ? payload.message
         : "收藏文件夹加载失败。";
-    throw new Error(message);
+    throw new ApiRequestError(message, response.status);
   }
   const parsed = parseCollectionFolderPage(payload);
   if (!parsed) {
@@ -13842,34 +13821,6 @@ export async function clearNotificationStatus(
   const parsed = notificationStatus(payload);
   if (!parsed) {
     throw new Error("通知状态返回格式异常。");
-  }
-  return parsed;
-}
-
-export async function repostContent(input: RepostContentInput) {
-  const accessToken = await getAuthAccessToken();
-  if (!accessToken && !getStoredSession()) throw new Error("请先登录后转发。");
-
-  const response = await fetch(repostEndpoint, {
-    method: "POST",
-    headers: {
-      ...sessionAuthHeaders(accessToken),
-      "Content-Type": "application/json",
-      "x-device-id": getAuthDeviceId(),
-    },
-    body: JSON.stringify(input),
-  });
-  const payload: unknown = await response.json();
-  if (!response.ok) {
-    const message =
-      isRecord(payload) && typeof payload.message === "string"
-        ? payload.message
-        : "转发操作失败。";
-    throw new Error(message);
-  }
-  const parsed = parsePostDetail(payload);
-  if (!parsed) {
-    throw new Error("转发返回格式异常。");
   }
   return parsed;
 }

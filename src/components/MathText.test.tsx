@@ -1,6 +1,6 @@
 import { render, waitFor } from '@testing-library/react';
 
-import MathText from './MathText';
+import MathText, { MathInline } from './MathText';
 
 declare function test(name: string, callback: () => void): void;
 declare function expect(actual: unknown): {
@@ -99,4 +99,14 @@ test('keeps plain @mentions as text when no uid is present', () => {
   expect(container.querySelector('.mention-link')).toBeNull();
   expect(container.textContent).toContain('@Rin 用户');
   expect(container.textContent).not.toContain('/@Rin 用户');
+});
+
+test('only search excerpts elide an unfinished formula and retain plain prices', () => {
+  const text = 'Series $\\sum(-1)^k';
+  const view = render(<MathInline text={text} excerpt />);
+  expect(view.container.textContent).toBe('Series…');
+  view.rerender(<MathInline text={text} />);
+  expect(view.container.textContent).toBe(text);
+  view.rerender(<MathInline text="Cost $25" excerpt />);
+  expect(view.container.textContent).toBe('Cost $25');
 });

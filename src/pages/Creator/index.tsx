@@ -1,3 +1,6 @@
+import { useAccountKey } from '@/features/identity/useAccountKey';
+import LoginLink from '@/components/LoginLink';
+import { authorFeed, authorQuestions, useContentSection } from '@/features/content/useContentSection';
 import { AsyncState } from '@/components/patterns';
 import {
   AnimateChartSpline,
@@ -40,9 +43,9 @@ import { feedPresentationDate } from '@/i18n/feedPresentation';
 import { useResolvedLocale } from '@/i18n/LanguageProvider';
 import type { LocaleId } from '@/i18n/types';
 import { useFeatureTranslation } from '@/i18n/useFeatureTranslation';
-import { deleteContent, loadContentDetail, loadContentFeed, updateContent } from '@/services/domains/article';
+import { deleteContent, loadContentDetail, updateContent } from '@/services/domains/article';
 import { loadCreatorContributions } from '@/services/domains/creator';
-import { loadCurrentUserInfo, loadPersonalQuestionPage } from '@/services/domains/identity';
+import { loadCurrentUserInfo } from '@/services/domains/identity';
 import { deleteQuestion, loadQuestionDetail, updateQuestion } from '@/services/domains/question';
 import type { CurrentUserInfo, FeedItem, PersonalQuestionSummary, PostDetail, PublishContentType, QuestionTagInput } from '@/services/contracts';
 import { authoringIssue, contentEditDestination } from '@/utils/contentEditDestination';
@@ -82,6 +85,13 @@ type EditDraft = {
 type PendingDeleteAction =
   | { kind: 'feed'; tab: Exclude<CreatorTab, 'question'>; item: FeedItem }
   | { kind: 'question'; item: PersonalQuestionSummary };
+
+const creatorBlogs = authorFeed('blog', true);
+const creatorBooks = authorFeed('book', true);
+const currentBooks = async (...args: Parameters<typeof creatorBooks>) =>
+  (await creatorBooks(...args)).filter(isOriginalStyleBook);
+const creatorDiscussions = authorFeed('forum', true);
+const creatorDynamics = authorFeed('status', true);
 
 const tabOrder: CreatorTab[] = ['blog', 'book', 'question', 'discussion', 'dynamic'];
 
@@ -198,6 +208,11 @@ function questionTags(value: string): QuestionTagInput[] {
   }));
 }
 
+function workTitle(tab: CreatorTab, item: FeedItem) {
+  if (item.title.trim() || (tab !== 'blog' && tab !== 'book')) return item.title;
+  return (tab === 'blog' ? 'a/' : 'b/') + item.id;
+}
+
 function feedPath(tab: CreatorTab, item: FeedItem) {
   if (tab === 'blog') return contentPath('blog', item.id, item.title);
   if (tab === 'book') return contentPath('book', item.id, item.title);
@@ -230,13 +245,26 @@ function CreatorPage() {
   const analyticsGranularity = creatorAnalyticsGranularity(searchParams.get('granularity'));
   const analyticsPeriod = normalizeCreatorPeriod(analyticsGranularity, searchParams.get('period'));
   const [user, setUser] = useState<CurrentUserInfo | null>(null);
-  const [blogs, setBlogs] = useState<FeedItem[]>([]);
-  const [books, setBooks] = useState<FeedItem[]>([]);
-  const [discussions, setDiscussions] = useState<FeedItem[]>([]);
-  const [dynamics, setDynamics] = useState<FeedItem[]>([]);
-  const [questions, setQuestions] = useState<PersonalQuestionSummary[]>([]);
+  const [contentRequested, setContentRequested] = useState(activeView !== 'analytics');
+  useEffect(() => {
+    if (activeView !== 'analytics') setContentRequested(true);
+  }, [activeView]);
+  const author = contentRequested ? user?.username || '' : '';
+  const sections = {
+    blog: useContentSection(author, creatorBlogs),
+    book: useContentSection(author, currentBooks),
+    question: useContentSection(author, authorQuestions),
+    discussion: useContentSection(author, creatorDiscussions),
+    dynamic: useContentSection(author, creatorDynamics),
+  };
+  const { items: blogs, setItems: setBlogs } = sections.blog;
+  const { items: books, setItems: setBooks } = sections.book;
+  const { items: discussions, setItems: setDiscussions } = sections.discussion;
+  const { items: dynamics, setItems: setDynamics } = sections.dynamic;
+  const { items: questions, setItems: setQuestions } = sections.question;
+  const pending = tabOrder.some((tab) => sections[tab].state === 'loading');
+  const failed = tabOrder.filter((tab) => sections[tab].state === 'error');
   const [loading, setLoading] = useState(true);
-  const [contentLoaded, setContentLoaded] = useState(false);
   const [busyKey, setBusyKey] = useState('');
   const [editingKey, setEditingKey] = useState<EditingKey | ''>('');
   const [pendingDelete, setPendingDelete] = useState<PendingDeleteAction | null>(null);
@@ -269,8 +297,8 @@ function CreatorPage() {
 
   const recentItems = useMemo(() => {
     const feedRows = [
-      ...blogs.map((item) => ({ key: `blog:${item.id}`, tab: 'blog' as const, title: item.title, path: feedPath('blog', item), time: item.updatedAt || item.createdAt || '', stamp: Date.parse(item.updatedAt || item.createdAt || '') || 0 })),
-      ...books.map((item) => ({ key: `book:${item.id}`, tab: 'book' as const, title: item.title, path: feedPath('book', item), time: item.updatedAt || item.createdAt || '', stamp: Date.parse(item.updatedAt || item.createdAt || '') || 0 })),
+      ...blogs.map((item) => ({ key: `blog:${item.id}`, tab: 'blog' as const, title: workTitle('blog', item), path: feedPath('blog', item), time: item.updatedAt || item.createdAt || '', stamp: Date.parse(item.updatedAt || item.createdAt || '') || 0 })),
+      ...books.map((item) => ({ key: `book:${item.id}`, tab: 'book' as const, title: workTitle('book', item), path: feedPath('book', item), time: item.updatedAt || item.createdAt || '', stamp: Date.parse(item.updatedAt || item.createdAt || '') || 0 })),
       ...discussions.map((item) => ({ key: `discussion:${item.id}`, tab: 'discussion' as const, title: item.title, path: feedPath('discussion', item), time: item.updatedAt || item.createdAt || '', stamp: Date.parse(item.updatedAt || item.createdAt || '') || 0 })),
       ...dynamics.map((item) => ({ key: `dynamic:${item.id}`, tab: 'dynamic' as const, title: item.title, path: feedPath('dynamic', item), time: item.updatedAt || item.createdAt || '', stamp: Date.parse(item.updatedAt || item.createdAt || '') || 0 })),
     ];
@@ -322,7 +350,6 @@ function CreatorPage() {
         setDiscussions([]);
         setDynamics([]);
         setQuestions([]);
-        setContentLoaded(true);
       }
     } catch (err) {
       setError(localizedErrorMessage(err, 'creator.loadFailed'));
@@ -337,35 +364,6 @@ function CreatorPage() {
   useEffect(() => {
     void loadCreator();
   }, []);
-
-  useEffect(() => {
-    if (!user || activeView === 'analytics' || contentLoaded) return undefined;
-    let cancelled = false;
-    const username = user.username;
-    void Promise.all([
-      loadContentFeed({ type: 'blog', username, page: 1, size: 50, includeDrafts: true }),
-      loadContentFeed({ type: 'book', username, page: 1, size: 50, includeDrafts: true }),
-      loadContentFeed({ type: 'forum', username, page: 1, size: 50, includeDrafts: true }),
-      loadContentFeed({ type: 'status', username, page: 1, size: 50, includeDrafts: true }),
-      loadPersonalQuestionPage({ username, page: 1, pageSize: 50 }),
-    ]).then(([blogPage, bookPage, discussionPage, dynamicPage, questionPage]) => {
-      if (cancelled) return;
-      setBlogs(blogPage.items);
-      setBooks(bookPage.items.filter(isOriginalStyleBook));
-      setDiscussions(discussionPage.items);
-      setDynamics(dynamicPage.items);
-      setQuestions(questionPage.items);
-      setContentLoaded(true);
-    }).catch((err: unknown) => {
-      if (!cancelled) {
-        setError(localizedErrorMessage(err, 'creator.contentLoadFailed'));
-        setContentLoaded(true);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeView, contentLoaded, user]);
 
   useEffect(() => {
     if (!user) return undefined;
@@ -710,8 +708,8 @@ function CreatorPage() {
                   {timeLabel ? <time className="creator-row-time" dateTime={timeLabel.dateTime}>{timeLabel.label}</time> : null}
                 </div>
                 {issue
-                  ? <strong><MathInline text={item.title} /></strong>
-                  : <Link to={feedPath(tab, item)}><MathInline text={item.title} /></Link>}
+                  ? <strong><MathInline text={workTitle(tab, item)} /></strong>
+                  : <Link to={feedPath(tab, item)}><MathInline text={workTitle(tab, item)} /></Link>}
                 {item.excerpt ? <p><MathInline text={item.excerpt} /></p> : null}
               </div>
               <div className="creator-row-actions">
@@ -840,7 +838,9 @@ function CreatorPage() {
           <h2 id="creator-recent-heading">{t('overview.recent')}</h2>
           <Link to="/creator?view=content">{t('overview.allContent')}</Link>
         </div>
-        {!contentLoaded ? <div className="creator-panel-state"><LoadingState variant="compact" /></div> : recentItems.length ? (
+        {failed.length > 0 && <AsyncState state="error" title={failed.map(tabLabel).join(' / ')}
+          retry={() => failed.forEach((tab) => sections[tab].retry())} />}
+        {recentItems.length ? (
           <div className="creator-recent-list">
             {recentItems.map((item) => (
               <Link className="creator-recent-row" to={item.path} key={item.key}>
@@ -850,7 +850,7 @@ function CreatorPage() {
               </Link>
             ))}
           </div>
-        ) : <div className="state-strip">{t('overview.empty')}</div>}
+        ) : pending ? <LoadingState variant="compact" /> : !failed.length && <div className="state-strip">{t('overview.empty')}</div>}
       </section>
     </div>
   );
@@ -863,16 +863,16 @@ function CreatorPage() {
             {tabOrder.map((tab) => (
               <TabsTrigger value={tab} key={tab}>
                 <span>{tabLabel(tab)}</span>
-                <strong>{formatNumber(locale, counts[tab])}</strong>
+                <strong>{sections[tab].state === 'ready' ? formatNumber(locale, counts[tab]) : '—'}</strong>
               </TabsTrigger>
             ))}
           </TabsList>
         </div>
-        <TabsContent value="blog">{activeTab === 'blog' ? renderFeedList('blog', blogs) : null}</TabsContent>
-        <TabsContent value="book">{activeTab === 'book' ? renderFeedList('book', books) : null}</TabsContent>
-        <TabsContent value="question">{activeTab === 'question' ? renderQuestionList() : null}</TabsContent>
-        <TabsContent value="discussion">{activeTab === 'discussion' ? renderFeedList('discussion', discussions) : null}</TabsContent>
-        <TabsContent value="dynamic">{activeTab === 'dynamic' ? renderFeedList('dynamic', dynamics) : null}</TabsContent>
+        <TabsContent value={activeTab} key={activeTab}>
+          {sections[activeTab].state === 'loading' ? <LoadingState variant="compact" />
+            : sections[activeTab].state === 'error' ? <AsyncState state="error" retry={sections[activeTab].retry} />
+            : activeTab === 'question' ? renderQuestionList() : renderFeedList(activeTab, sections[activeTab].items)}
+        </TabsContent>
       </Tabs>
     </section>
   );
@@ -905,7 +905,7 @@ function CreatorPage() {
         show={Boolean(pendingDelete)}
         title={t('delete.title')}
         description={t('delete.description', {
-          title: pendingDelete?.item.title || '',
+          title: pendingDelete?.kind === 'feed' ? workTitle(pendingDelete.tab, pendingDelete.item) : pendingDelete?.item.title || '',
         })}
         details={
           pendingDelete?.kind === 'feed'
@@ -981,12 +981,11 @@ function CreatorPage() {
           {!loading && !user && !error ? (
             <section className="creator-auth-state">
               <span>{t('auth.required')}</span>
-              <Button asChild variant="primary"><Link to="/#login">{t('auth.signIn')}</Link></Button>
+              <Button asChild variant="primary"><LoginLink>{t('auth.signIn')}</LoginLink></Button>
             </section>
           ) : null}
           {!loading && user && activeView === 'home' ? renderOverview() : null}
-          {!loading && user && activeView === 'content' && !contentLoaded ? <div className="creator-workspace-loading"><LoadingState variant="compact" /></div> : null}
-          {!loading && user && activeView === 'content' && contentLoaded ? renderContentManagement() : null}
+          {!loading && user && activeView === 'content' ? renderContentManagement() : null}
           {!loading && user && activeView === 'analytics' ? renderAnalytics() : null}
         </AnimateSidebarInset>
       </AnimateSidebarProvider>
@@ -994,4 +993,7 @@ function CreatorPage() {
   );
 }
 
-export default CreatorPage;
+export default function AccountScopedCreatorPage() {
+  const account = useAccountKey();
+  return <CreatorPage key={account ?? 'guest'} />;
+}

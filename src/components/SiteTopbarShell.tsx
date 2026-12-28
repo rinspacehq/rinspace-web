@@ -76,6 +76,14 @@ function SiteTopbarInstance({ ariaLabel, onSessionChange }: SiteTopbarProps) {
   const searchFormRef = useRef<HTMLFormElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
+  const { pathname, search, hash } = useLocation();
+  useEffect(() => {
+    if (hash === "#login" || hash === "#compose-tweet") setInteractive(true);
+  }, [hash]);
+
+  useEffect(() => {
+    setMobileSearchOpen(false);
+  }, [pathname, search]);
   const { resolved, setPreference } = useTheme();
   const themeLabel =
     resolved === "light" ? t("theme.toDark") : t("theme.toLight");
@@ -169,11 +177,9 @@ function SiteTopbarInstance({ ariaLabel, onSessionChange }: SiteTopbarProps) {
           onSubmit={(event) => {
             event.preventDefault();
             const next = query.trim();
-            if (next) {
-              navigate(`/search?q=${encodeURIComponent(next)}`);
-            } else {
-              setMobileSearchOpen(false);
-            }
+            setMobileSearchOpen(false);
+            searchInputRef.current?.blur();
+            if (next) navigate(`/search?q=${encodeURIComponent(next)}`);
           }}
           onKeyDown={(event) => {
             if (event.key !== "Escape" || !mobileSearchOpen) return;

@@ -145,11 +145,12 @@ export default function ProfileRankPage() {
                 </tr>
               </thead>
               <tbody>
-                {cultivationThresholds.map((threshold) => {
+                {cultivationThresholds.map((threshold, index) => {
                   const label = thresholdLabel(t, threshold);
-                  const active = progress ? threshold.minRank === progress.nextThreshold?.minRank || label === progress.cultivation.fullName : false;
+                  const next = cultivationThresholds[index + 1];
+                  const active = progress && threshold.minRank <= progress.rank && (!next || next.minRank > progress.rank);
                   return (
-                    <tr key={`${label}-${threshold.minRank}`} className={active ? 'active' : ''}>
+                    <tr key={`${label}-${threshold.minRank}`} aria-current={active ? 'step' : undefined} className={active ? 'active' : ''}>
                       <td>
                         <CultivationBadge rank={threshold.minRank} />
                       </td>

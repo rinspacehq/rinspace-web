@@ -185,17 +185,7 @@ function SearchPage() {
 
       <main className="search-shell">
         <section className="panel directory-toolbar search-toolbar">
-          <div className="detail-kicker">
-            <span>{t('pages.search.heading')}</span>
-            <strong>{query
-              ? t('pages.search.resultCount', {
-                count,
-                displayCount: formatNumber(resolvedLocale, count),
-              })
-              : t('pages.search.enterKeywords')}</strong>
-          </div>
           <h1>{t('pages.search.heading')}</h1>
-          <p />
           <form className="directory-search" onSubmit={submitSearch}>
             <input
               value={draft}
@@ -267,7 +257,7 @@ function SearchPage() {
                   <p className="stream-meta">
                     {item.author || 'Rinspace'} · {dateLabel(item.updatedAt || item.createdAt, resolvedLocale)}
                   </p>
-                  <p className="stream-excerpt"><MathInline text={item.excerpt} /></p>
+                  <p className="stream-excerpt"><MathInline text={item.excerpt} excerpt /></p>
                   <div className="tag-row">
                     {(item.tags || []).slice(0, 4).map((tag) => (
                       <span key={tag}>{tag}</span>

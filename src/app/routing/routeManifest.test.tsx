@@ -5,6 +5,18 @@ import { routeManifest } from './routeManifest';
 import baseline from '../../../contracts/routes-baseline.json';
 
 describe('typed route manifest', () => {
+  it.each([
+    ['/questions/ask', '/questions'],
+    ['/discussions/new', '/discussions'],
+    ['/dynamics/new', '/#compose-tweet'],
+  ])('redirects the retired form at %s without replacing historical editors', (path, to) => {
+    const route = routeManifest.find((item) => item.path === path);
+    expect(route?.element.props).toMatchObject({ replace: true, to });
+    for (const edit of ['/discussions/:slug/edit', '/dynamics/:slug/edit']) {
+      expect(routeManifest.find((item) => item.path === edit)?.element.props).toHaveProperty('mode');
+    }
+  });
+
   it('keeps /admin as the only operations workspace route', () => {
     expect(routeManifest).toHaveLength(91);
     const expectedRoutes = baseline.routes.filter((route) => route.path !== '/review' && route.path !== '/space');

@@ -1,4 +1,9 @@
 {
+  "rechargePreview": "You will receive {{quantity}} Shangong",
+  "rechargeRate": "¥1 buys {{quantity}} Shangong",
+  "rechargeRules": "Top-up rules",
+  "rechargeLimits": "Minimum ¥{{minimum}}, in increments of ¥{{step}}.",
+  "requestedQuantity": "Requested {{quantity}} {{unit}}",
   "title": "Wallet", "private": "Only visible to you", "navigation": "Wallet navigation",
   "openNavigation": "Open wallet navigation", "expandNavigation": "Expand wallet navigation", "collapseNavigation": "Collapse wallet navigation",
   "views": { "overview": "Wallet overview", "statements": "Transactions", "recharge": "Top up", "conversion": "Convert Shangong", "appeals": "Appeals" },

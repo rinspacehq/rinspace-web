@@ -16,7 +16,6 @@ const CreatorPage = lazy(() => Promise.all([import('pages/Creator'), loadFamilyS
 const WriterPage = lazy(() => Promise.all([import('pages/Writer'), loadFamilyStyles("creation")]).then(([module]) => module));
 const BlogMarkdownPage = lazy(() => Promise.all([import('pages/BlogMarkdown'), loadFamilyStyles("creation")]).then(([module]) => module));
 const QuestionsPage = lazy(() => Promise.all([import('pages/Questions'), loadFamilyStyles("discovery")]).then(([module]) => module));
-const PublishPage = lazy(() => Promise.all([import('pages/Publish'), loadFamilyStyles("creation")]).then(([module]) => module));
 const TagsPage = lazy(() => Promise.all([import('pages/Tags'), loadFamilyStyles("discovery")]).then(([module]) => module));
 const TagWorkspacePage = lazy(() => Promise.all([import('pages/TagWorkspace'), loadFamilyStyles("creation")]).then(([module]) => module));
 const TagWikiHistoryPage = lazy(() => Promise.all([import('pages/TagWikiHistory'), loadFamilyStyles("knowledge")]).then(([module]) => module));
@@ -25,6 +24,7 @@ const TagDetailPage = lazy(() => Promise.all([import('pages/TagDetail'), loadFam
 const BadgesPage = lazy(() => Promise.all([import('pages/Badges'), loadFamilyStyles("identity")]).then(([module]) => module));
 const BlogPage = lazy(() => Promise.all([import('pages/Blog'), loadFamilyStyles("discovery")]).then(([module]) => module));
 const BooksPage = lazy(() => Promise.all([import('pages/Books'), loadFamilyStyles("discovery")]).then(([module]) => module));
+const PublishPage = lazy(() => Promise.all([import('pages/Publish'), loadFamilyStyles("creation")]).then(([module]) => module));
 const MarkdownBookSectionPage = lazy(() => Promise.all([import('pages/MarkdownBookSection'), loadFamilyStyles("creation")]).then(([module]) => module));
 const BookWorkspacePage = lazy(() => Promise.all([import('pages/BookWorkspace'), loadFamilyStyles("creation")]).then(([module]) => module));
 const BookAuthorPage = lazy(() => Promise.all([import('pages/BookAuthor'), loadFamilyStyles("knowledge")]).then(([module]) => module));
@@ -299,7 +299,7 @@ export const routeManifest = [
     minimumRole: "member",
     anonymousResult: "authentication-outcome",
     frozenBoundary: "rinspace-owned",
-    element: <PublishPage mode="question" />,
+    element: <Navigate to="/questions" replace />,
   },
   {
     order: 18,
@@ -1001,7 +1001,7 @@ export const routeManifest = [
     minimumRole: "member",
     anonymousResult: "authentication-outcome",
     frozenBoundary: "rinspace-owned",
-    element: <PublishPage mode="discussion" />,
+    element: <Navigate to="/discussions" replace />,
   },
   {
     order: 72,
@@ -1079,7 +1079,7 @@ export const routeManifest = [
     minimumRole: "member",
     anonymousResult: "authentication-outcome",
     frozenBoundary: "rinspace-owned",
-    element: <PublishPage mode="dynamic" />,
+    element: <Navigate to="/#compose-tweet" replace />,
   },
   {
     order: 78,

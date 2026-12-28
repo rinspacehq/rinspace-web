@@ -1,4 +1,9 @@
 {
+  "rechargePreview": "预计到账 {{quantity}} 善功",
+  "rechargeRate": "1 元可充值 {{quantity}} 善功",
+  "rechargeRules": "充值规则",
+  "rechargeLimits": "最低 {{minimum}} 元，每次增加 {{step}} 元。",
+  "requestedQuantity": "申请 {{quantity}} {{unit}}",
   "title": "钱包", "private": "仅自己可见", "navigation": "钱包导航",
   "openNavigation": "打开钱包导航", "expandNavigation": "展开钱包导航", "collapseNavigation": "收起钱包导航",
   "views": { "overview": "钱包概览", "statements": "交易记录", "recharge": "充值", "conversion": "善功转换", "appeals": "申诉" },

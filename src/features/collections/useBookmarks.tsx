@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import CollectionFolderDialog from '@/components/CollectionFolderDialog';
@@ -6,6 +6,7 @@ import { loadCollectionFolderPage, moveCollectionItem } from '@/services/domains
 import { switchCollection } from '@/services/domains/discussion';
 import { getStoredSession } from '@/services/phoneAuth';
 import {
+  bookmarkChannel,
   bookmarkRequest,
   bookmarksChanged,
   notifyBookmarks,
@@ -13,30 +14,27 @@ import {
   type BookmarkTarget,
 } from './collectionState';
 
-function subscribeAccount(listener: () => void) {
-  window.addEventListener('rinspace-session-changed', listener);
-  window.addEventListener('storage', listener);
-  return () => {
-    window.removeEventListener('rinspace-session-changed', listener);
-    window.removeEventListener('storage', listener);
-  };
-}
-
-export function useBookmarkOwner() {
-  return useSyncExternalStore(
-    subscribeAccount,
-    () => getStoredSession()?.sub,
-    () => undefined,
-  );
-}
+import { useAccountKey as useBookmarkOwner } from '@/features/identity/useAccountKey';
+export { useBookmarkOwner };
 
 export function useBookmarkUpdates(fn: (change?: BookmarkChange) => void) {
   const latest = useRef(fn);
   latest.current = fn;
   useEffect(() => {
     const receive = (event: Event) => latest.current((event as CustomEvent<BookmarkChange>).detail);
+    const channel = bookmarkChannel();
+    const refresh = () => latest.current();
+    channel?.addEventListener('message', refresh);
+    const invalidate = (event: StorageEvent) => {
+      if (event.key === bookmarksChanged) latest.current();
+    };
     window.addEventListener(bookmarksChanged, receive);
-    return () => window.removeEventListener(bookmarksChanged, receive);
+    window.addEventListener('storage', invalidate);
+    return () => {
+      channel?.removeEventListener('message', refresh);
+      window.removeEventListener(bookmarksChanged, receive);
+      window.removeEventListener('storage', invalidate);
+    };
   }, []);
 }
 

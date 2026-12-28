@@ -163,6 +163,39 @@ afterEach(async () => {
 });
 
 describe('Creator Center localization', () => {
+  it.each([['blog', 'a/712'], ['book', 'b/712']] as const)(
+    'uses a repository name for an untitled %s without changing its link',
+    async (kind, fallback) => {
+      vi.mocked(loadContentFeed).mockImplementation(async (input) => ({
+        items: input?.type === kind ? [{ ...discussion, id: '712', type: kind, title: '', authoringState: 'ready' }] : [],
+        count: input?.type === kind ? 1 : 0,
+        page: 1,
+        pageSize: 50,
+        generatedAt: '2026-08-28T09:00:00Z',
+      }));
+      const view = shell(<CreatorPage />, '/creator?view=content&type=' + kind);
+      const title = await view.findByText(fallback);
+      expect(title.closest('a')?.getAttribute('href')).toBe(kind === 'book' ? '/books/712' : '/a/712');
+    },
+  );
+
+  it('loads the 51st article even when the historical discussion feed is offline', async () => {
+    const articles = Array.from({ length: 51 }, (_, index) => ({
+      ...discussion, type: 'blog' as const, id: String(index + 1), title: 'Article ' + (index + 1),
+    }));
+    vi.mocked(loadContentFeed).mockImplementation(async (input) => {
+      if (input?.type === 'forum') throw new Error('503');
+      const page = input?.page ?? 1;
+      const items = input?.type === 'blog' ? articles.slice(50 * (page - 1), 50 * page) : [];
+      return { items, count: items.length, page, pageSize: 50, generatedAt: '2026-12-28T00:00:00Z' };
+    });
+    const view = shell(<CreatorPage />, '/creator?view=content&type=blog');
+    expect(await view.findByText('Article 51', {}, { timeout: 5000 })).toBeTruthy();
+    expect(view.container.querySelectorAll('.creator-row')).toHaveLength(51);
+    expect(vi.mocked(loadContentFeed).mock.calls.some(([input]) =>
+      input?.type === 'blog' && input.page === 2 && input.includeDrafts)).toBe(true);
+  });
+
   it('keeps an inline edit draft while translating content management in place', async () => {
     await ensureLocaleNamespaces('en', ['creator']);
     await ensureLocaleNamespaces('zh-CN', ['creator']);
