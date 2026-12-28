@@ -39,13 +39,14 @@ import type { LocaleId } from '@/i18n/types';
 import { emptyHomeFeed, fallbackHomeFeed, loadHomeFeed, loadHomeSidebar, loadKnowledgeGraph, queryReactions, readCachedHomeFeed, updateReaction } from '@/services/domains/activity';
 import WorkParticipants from '@/features/work-interactions/WorkParticipants';
 import { loadBookFeed } from '@/services/domains/book';
-import { followTarget, likePost, recordContentShare, switchCollection } from '@/services/domains/discussion';
+import { followTarget, likePost, recordContentShare } from '@/services/domains/discussion';
 import { cachedProfile } from '@/services/profileLookup';
-import { loadPersonalCollectionPage } from '@/services/domains/identity';
+import CollectionLibrary from '@/features/collections/CollectionLibrary';
+import { useBookmarkActions, useBookmarkUpdates, useSavedPosts } from '@/features/collections/useBookmarks';
 import { loadFollowingTags, loadTagActivity } from '@/services/domains/tag';
 import { loadRinspaceOpenSourceStars } from '@/services/githubStars';
 import { loadSponsorSupporters, type SponsorSupporter } from '@/services/sponsor';
-import type { CompactItem, CollectionFolder, ContentType, FeedItem, FollowingTag, HomeFeed, HomeFeedMode, HomeSidebar, KnowledgeGraphEdge, KnowledgeGraphNode, KnowledgeGraphResponse, PublishContentType, ReactionItem } from '@/services/contracts';
+import type { CompactItem, ContentType, FeedItem, FollowingTag, HomeFeed, HomeFeedMode, HomeSidebar, KnowledgeGraphEdge, KnowledgeGraphNode, KnowledgeGraphResponse, PublishContentType, ReactionItem } from '@/services/contracts';
 import {
   contentPath,
   publicationPdfPath,
@@ -68,7 +69,6 @@ import {
   isHomeOriginalBook,
 } from '@/features/home/homeBookScope';
 
-const CollectionFolderDialog = lazy(() => import('@/components/CollectionFolderDialog'));
 
 type SidebarTag = {
   tagId: string;
@@ -1157,11 +1157,8 @@ function HomePage() {
   const [commentTarget, setCommentTarget] = useState<FeedItem | null>(null);
   const [bookReviewTarget, setBookReviewTarget] = useState<FeedItem | null>(null);
   const overlayTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const [collectedItems, setCollectedItems] = useState<Set<string>>(
-    () => new Set(),
-  );
-  const [collectionDialogItem, setCollectionDialogItem] = useState<FeedItem | null>(null);
-  const [collectionDialogError, setCollectionDialogError] = useState('');
+  const bookmarks = useBookmarkActions();
+  const { t: collectionText } = useFeatureTranslation('common');
   const [followedTags, setFollowedTags] = useState<FollowingTag[]>([]);
   const [followedTagsLoading, setFollowedTagsLoading] = useState(false);
   const [authorAvatars, setAuthorAvatars] = useState<Record<string, string>>(
@@ -1172,7 +1169,7 @@ function HomePage() {
   >({});
   const [status, setStatus] = useState('');
   useNoticeToasts({
-    feedError, bookError, tagActivityError, homeSidebarError, collectionDialogError, status,
+    feedError, bookError, tagActivityError, homeSidebarError, status,
   });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1196,6 +1193,20 @@ function HomePage() {
       ),
     [homeFeed],
   );
+  const collectedItems = useSavedPosts([...visibleStream, ...bookItems, ...tagActivityItems], user?.id);
+  useBookmarkUpdates(change => {
+    if (!change) return;
+    const updateItem = (item: FeedItem) => item.id === change.id
+      ? { ...item, favoriteCount: change.count ?? item.favoriteCount, collectionActive: change.active }
+      : item;
+    setBookItems(items => items.map(updateItem));
+    setTagActivityItems(items => items.map(updateItem));
+    setHomeFeed(current => ({
+      ...current,
+      featuredBlog: updateItem(current.featuredBlog),
+      stream: current.stream.map(updateItem),
+    }));
+  });
   const visibleTagActivityItems = useMemo(
     () =>
       tagActivityItems.filter(
@@ -1404,7 +1415,7 @@ function HomePage() {
   );
 
   useEffect(() => {
-    if (communityView !== 'books') {
+    if (communityView !== 'books' || bookMode === 'shelf') {
       return undefined;
     }
     if (bookMode === 'following' && user && followedTagsLoading) {
@@ -1416,11 +1427,6 @@ function HomePage() {
     setBookLoading(true);
     setBookError('');
     const loadBooks = async () => {
-      if (bookMode === 'shelf') {
-        if (!user) throw new Error(t('home.errors.signInShelf'));
-        const page = await loadPersonalCollectionPage({ page: 1, pageSize: 100 });
-        return page.items.filter((item) => item.type === 'book');
-      }
       if (bookMode === 'following') {
         if (!user) throw new Error(t('home.errors.signInFollowingBooks'));
         if (!followedTags.length) return [];
@@ -1550,7 +1556,6 @@ function HomePage() {
       const nextUser = await getCurrentAuthUser();
       setUser(nextUser);
       if (!nextUser) {
-        setCollectedItems(new Set());
         setFollowedTags([]);
         setFollowedTagsLoading(false);
         return;
@@ -1565,27 +1570,6 @@ function HomePage() {
   useEffect(() => {
     void refreshSession();
   }, [refreshSession]);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!user) {
-      setCollectedItems(new Set());
-      return undefined;
-    }
-
-    void loadPersonalCollectionPage({ page: 1, pageSize: 100 })
-      .then((page) => {
-        if (cancelled) return;
-        setCollectedItems(new Set(page.items.map((item) => item.id)));
-      })
-      .catch(() => {
-        if (!cancelled) setCollectedItems(new Set());
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [user]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1982,113 +1966,15 @@ function HomePage() {
     }));
   };
 
-  const collectItem = async (item: FeedItem) => {
-    if (!isSocialTargetType(item.type)) {
-      return;
-    }
+  const collectItem = (item: FeedItem) => {
+    if (!isSocialTargetType(item.type)) return;
     if (!user) {
       setError(t('home.errors.signInSave'));
       return;
     }
-    const isCollected = item.likeSource === 'repository'
-      ? Boolean(item.collectionActive)
-      : collectedItems.has(item.id);
-    if (!isCollected) {
-      setStatus('');
-      setError('');
-      setCollectionDialogError('');
-      setCollectionDialogItem(item);
-      return;
-    }
-    setBusy(true);
     setError('');
     setStatus('');
-    try {
-      const result = await switchCollection({
-        targetType: socialTargetType(item.type),
-        ...collectionTargetRef(item),
-        bookmark: !isCollected,
-        isCancel: isCollected,
-      });
-      setCollectedItems((current) => {
-        const next = new Set(current);
-        if (result.bookmarked) {
-          next.add(item.id);
-        } else {
-          next.delete(item.id);
-        }
-        return next;
-      });
-      const updateItem = (candidate: FeedItem) =>
-        candidate.id === item.id && candidate.type === item.type
-          ? { ...candidate, favoriteCount: result.collectionCount, collectionActive: result.bookmarked }
-          : candidate;
-      setBookItems((current) => current.map(updateItem));
-      setHomeFeed((current) => ({
-        ...current,
-        featuredBlog: updateItem(current.featuredBlog),
-        stream: current.stream.map(updateItem),
-      }));
-      setStatus(
-        result.bookmarked
-          ? t('home.status.saved', { title: item.title })
-          : t('home.status.unsaved', { title: item.title }),
-      );
-    } catch (collectionError) {
-      setError(messageFromError(collectionError, 'home.collectionFailed'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const saveItemToCollectionFolder = async (folderId: string, folder?: CollectionFolder) => {
-    const item = collectionDialogItem;
-    if (!item || !isSocialTargetType(item.type)) return;
-    if (!user) {
-      setCollectionDialogError(t('home.errors.signInSave'));
-      return;
-    }
-    setBusy(true);
-    setError('');
-    setStatus('');
-    setCollectionDialogError('');
-    try {
-      const result = await switchCollection({
-        targetType: socialTargetType(item.type),
-        ...collectionTargetRef(item),
-        bookmark: true,
-        isCancel: false,
-        folderId: folderId || undefined,
-      });
-      setCollectedItems((current) => {
-        const next = new Set(current);
-        if (result.bookmarked) {
-          next.add(item.id);
-        } else {
-          next.delete(item.id);
-        }
-        return next;
-      });
-      const updateItem = (candidate: FeedItem) =>
-        candidate.id === item.id && candidate.type === item.type
-          ? { ...candidate, favoriteCount: result.collectionCount, collectionActive: result.bookmarked }
-          : candidate;
-      setBookItems((current) => current.map(updateItem));
-      setHomeFeed((current) => ({
-        ...current,
-        featuredBlog: updateItem(current.featuredBlog),
-        stream: current.stream.map(updateItem),
-      }));
-      setStatus(t('home.status.savedTo', {
-        folder: folder?.name || t('home.status.defaultCollection'),
-        title: item.title,
-      }));
-      setCollectionDialogItem(null);
-    } catch (collectionError) {
-      setCollectionDialogError(messageFromError(collectionError, 'home.collectionFailed'));
-    } finally {
-      setBusy(false);
-    }
+    bookmarks.toggle(item, collectedItems.has(item.id) || Boolean(item.collectionActive));
   };
 
   const shareItem = async (item: FeedItem) => {
@@ -2271,7 +2157,7 @@ function HomePage() {
     }
   };
 
-  const previewDisabled = Boolean(commentTarget || bookReviewTarget || collectionDialogItem);
+  const previewDisabled = Boolean(commentTarget || bookReviewTarget || bookmarks.editing);
   const workPreview = (item: FeedItem, kind: 'like' | 'collection' | 'comment' | 'rating') => {
     if (item.type !== 'blog' && item.type !== 'book') return undefined;
     return { postID: item.id, kind, disabled: previewDisabled };
@@ -2279,9 +2165,7 @@ function HomePage() {
 
   const renderSocialActions = (item: FeedItem) => {
     if (!isSocialTargetType(item.type)) return null;
-    const isCollected = item.likeSource === 'repository'
-      ? Boolean(item.collectionActive)
-      : collectedItems.has(item.id);
+    const isCollected = collectedItems.has(item.id) || Boolean(item.collectionActive);
     const reaction = dynamicReactionStates[item.id] || {
       count: item.likeCount || 0,
       isActive: Boolean(item.liked),
@@ -2306,12 +2190,12 @@ function HomePage() {
         />
         <CardActionButton
           icon={isCollected ? 'bookmark-check' : 'bookmark'}
-          label={t('home.actions.save')}
+          label={isCollected ? collectionText('library.active') : t('home.actions.save')}
           preview={workPreview(item, 'collection')}
           value={item.favoriteCount ?? 0}
           active={isCollected}
           toggle
-          disabled={busy}
+          disabled={busy || !!bookmarks.busyId}
           onClick={() => void collectItem(item)}
         />
         <CardActionButton
@@ -2459,9 +2343,7 @@ function HomePage() {
     const readMetric = footerMetrics[2];
     const itemTags = tagsFor(item);
     const hasRated = Boolean(item.bookRating?.myReview);
-    const isCollected = item.likeSource === 'repository'
-      ? Boolean(item.collectionActive)
-      : collectedItems.has(item.id);
+    const isCollected = collectedItems.has(item.id) || Boolean(item.collectionActive);
     const reaction = dynamicReactionStates[item.id] || {
       count: item.likeCount || 0,
       isActive: Boolean(item.liked),
@@ -2565,12 +2447,12 @@ function HomePage() {
             />
             <CardActionButton
               icon={isCollected ? 'bookmark-check' : 'bookmark'}
-              label={t('home.actions.save')}
+              label={isCollected ? collectionText('library.active') : t('home.actions.save')}
               preview={workPreview(item, 'collection')}
               value={item.favoriteCount ?? 0}
               active={isCollected}
               toggle
-              disabled={busy}
+              disabled={busy || !!bookmarks.busyId}
               onClick={() => void collectItem(item)}
             />
             <CardActionButton
@@ -2764,7 +2646,7 @@ function HomePage() {
         ? t('home.graph.syncing')
         : t('home.graph.fallback')
     : communityView === 'books'
-      ? bookLoading
+      ? bookMode === 'shelf' ? '' : bookLoading
         ? t('home.graph.syncing')
         : t('home.book.count', {
           count: bookItems.length,
@@ -2795,24 +2677,7 @@ function HomePage() {
           
         </div>
       ) : null}
-      {collectionDialogItem ? (
-        <Suspense fallback={null}>
-          <CollectionFolderDialog
-            open
-            title={t('home.collection.title')}
-            initialFolderId=""
-            confirmLabel={t('home.collection.confirm')}
-            busy={busy}
-            error={collectionDialogError}
-            onClose={() => {
-              if (busy) return;
-              setCollectionDialogError('');
-              setCollectionDialogItem(null);
-            }}
-            onConfirm={(folderId, folder) => void saveItemToCollectionFolder(folderId, folder)}
-          />
-        </Suspense>
-      ) : null}
+      {bookmarks.overlay}
       <ContentCommentDialog
         target={commentTarget}
         canWrite={Boolean(user)}
@@ -2950,8 +2815,10 @@ function HomePage() {
             />
           ) : communityView === 'books' ? (
             <>
-              {bookError ? <div className="state-strip mb-3">{bookError}</div> : null}
-              {bookLoading && !bookItems.length ? (
+              {bookMode !== 'shelf' && bookError ? <div className="state-strip mb-3">{bookError}</div> : null}
+              {bookMode === 'shelf' ? (
+                <CollectionLibrary only="book" />
+              ) : bookLoading && !bookItems.length ? (
                 <div className="community-grid community-grid-loading">
                   {Array.from({ length: 4 }, (_, index) => (
                     <article className="stream-card stream-card-skeleton" key={index}>

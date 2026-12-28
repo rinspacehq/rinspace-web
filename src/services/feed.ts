@@ -2488,6 +2488,7 @@ export type LikeTargetInput = Omit<CollectionTargetInput, "targetType" | "folder
 };
 
 export type CollectionSwitchResult = {
+  alreadySaved?: boolean;
   targetType: string;
   targetId: string;
   bookmarked: boolean;
@@ -2523,7 +2524,16 @@ export type CollectionFolderItem = {
   item: FeedItem;
 };
 
+export type CollectionLocation = {
+  postId: string;
+  collectionId: string;
+  folderId: string;
+};
+
 export type CollectionFolderPage = {
+  totalCount?: number;
+  bookCount?: number;
+  locations?: CollectionLocation[];
   ownerUserId: string;
   ownerUid: string;
   canManage: boolean;
@@ -4730,6 +4740,13 @@ function parseCollectionFolderPage(
     return null;
   }
   return {
+    totalCount: typeof value.totalCount === "number" ? value.totalCount : undefined,
+    bookCount: typeof value.bookCount === "number" ? value.bookCount : undefined,
+    locations: Array.isArray(value.locations)
+      ? value.locations.filter((row): row is CollectionLocation =>
+          isRecord(row) && typeof row.postId === "string" &&
+          typeof row.collectionId === "string" && typeof row.folderId === "string")
+      : [],
     ownerUserId: value.ownerUserId,
     ownerUid: value.ownerUid,
     canManage: value.canManage,
@@ -9302,6 +9319,14 @@ async function collectionAuthHeaders() {
 
 export async function loadCollectionFolderPage(
   input: {
+    view?: "library" | "picker" | "locations";
+    ids?: string[];
+    query?: string;
+    kind?: string;
+    order?: string;
+    page?: number;
+    pageSize?: number;
+    signal?: AbortSignal;
     username?: string;
     userId?: string;
     folderId?: string;
@@ -9311,6 +9336,13 @@ export async function loadCollectionFolderPage(
   if (input.username) params.set("username", input.username);
   if (input.userId) params.set("user_id", input.userId);
   if (input.folderId) params.set("folderId", input.folderId);
+  if (input.view) params.set("view", input.view);
+  if (input.ids?.length) params.set("ids", input.ids.join(","));
+  if (input.query) params.set("q", input.query);
+  if (input.kind) params.set("type", input.kind);
+  if (input.order) params.set("order", input.order);
+  if (input.page) params.set("page", String(input.page));
+  if (input.pageSize) params.set("page_size", String(input.pageSize));
   const headers: Record<string, string> = { Accept: "application/json" };
   if (!input.username && !input.userId) {
     const accessToken = await getAuthAccessToken();
@@ -9323,7 +9355,7 @@ export async function loadCollectionFolderPage(
   }
   const response = await fetch(
     `${publicEnv.publicBasePath || ""}/api/collection/folders?${params.toString()}`,
-    { headers },
+    { headers, signal: input.signal, cache: "no-store" },
   );
   const payload: unknown = await response.json();
   if (!response.ok) {
@@ -13452,6 +13484,7 @@ async function postCollectionSwitch(
     targetType: payload.targetType,
     targetId: payload.targetId,
     bookmarked: payload.bookmarked,
+    ...(payload.alreadySaved === true ? { alreadySaved: true } : {}),
     collectionCount: payload.collectionCount,
     collectionId:
       typeof payload.collectionId === "string"

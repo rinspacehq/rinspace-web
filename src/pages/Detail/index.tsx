@@ -56,7 +56,8 @@ import CodeMirrorEditor, {
   type CodeMirrorEditorHandle,
   type CodeMirrorSelection,
 } from "@/components/CodeMirrorEditor";
-import CollectionFolderDialog from "@/components/CollectionFolderDialog";
+import { useBookmarkActions, useBookmarkUpdates } from "@/features/collections/useBookmarks";
+import { readingPlace, rememberReadingPlace, resumeBook } from "@/features/collections/collectionState";
 import CultivationBadge from "@/components/CultivationBadge";
 import InternalContentLinkPreview from "@/components/InternalContentLinkPreview";
 import LoadingState from "@/components/LoadingState";
@@ -145,7 +146,6 @@ import {
   loadComments,
   repostContent,
   followTarget,
-  switchCollection,
   likePost,
   updateComment,
 } from "@/services/domains/discussion";
@@ -200,7 +200,6 @@ import type {
   BookTOCItem,
   CommentSummary,
   CollectionTargetInput,
-  CollectionFolder,
   ContentType,
   CreateCommentInput,
   FeedItem,
@@ -4602,6 +4601,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
   const { t } = useFeatureTranslation("reader");
   const locale = useResolvedLocale();
   const announcementAccess = useAnnouncementAccess(kind === "announcement");
+  const [collectionCount, setCollectionCount] = useState<number | null>(null);
   const localizedInteractionText = useCallback(
     (item: PostDetail, isAnnouncement: boolean) => {
       const parts: string[] = [
@@ -4632,11 +4632,12 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
           }),
         );
       }
-      if (typeof item.favoriteCount === "number") {
+      const favorites = collectionCount ?? item.favoriteCount;
+      if (typeof favorites === "number") {
         parts.push(
           t("detail.metrics.collectionCount", {
-            count: item.favoriteCount,
-            displayCount: formatNumber(locale, item.favoriteCount),
+            count: favorites,
+            displayCount: formatNumber(locale, favorites),
           }),
         );
       }
@@ -4650,7 +4651,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
       }
       return parts.join(" · ");
     },
-    [locale, t],
+    [collectionCount, locale, t],
   );
   const { postId = "", titleSlug = "", slug = "" } = useParams();
   const navigate = useNavigate();
@@ -4826,14 +4827,15 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
   const [bookmarked, setBookmarked] = useState(false);
   const [likeActive, setLikeActive] = useState(false);
   const [likeCount, setLikeCount] = useState<number | null>(null);
-  const [collectionCount, setCollectionCount] = useState<number | null>(null);
-  const [collectionRecordId, setCollectionRecordId] = useState("");
-  const [collectionFolderId, setCollectionFolderId] = useState("");
-  const [collectionFolders, setCollectionFolders] = useState<
-    CollectionFolder[]
-  >([]);
-  const [collectionDialogOpen, setCollectionDialogOpen] = useState(false);
-  const [collectionBusy, setCollectionBusy] = useState(false);
+  const bookmarks = useBookmarkActions();
+  const { t: collectionText } = useFeatureTranslation("common");
+  useBookmarkUpdates((change) => {
+    if (!change || post?.id !== change.id) return;
+    setBookmarked(change.active);
+    if (change.count !== undefined) setCollectionCount(change.count);
+  });
+  const [likeBusy, setLikeBusy] = useState(false);
+  const collectionBusy = likeBusy || !!bookmarks.busyId;
   const [collectionStatus, setCollectionStatus] = useState("");
   const [collectionError, setCollectionError] = useState("");
   const [repostBusy, setRepostBusy] = useState(false);
@@ -5237,11 +5239,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
     setLikeActive(false);
     setLikeCount(null);
     setCollectionCount(null);
-    setCollectionRecordId("");
-    setCollectionFolderId("");
-    setCollectionFolders([]);
-    setCollectionDialogOpen(false);
-    setCollectionBusy(false);
+    setLikeBusy(false);
     setCollectionStatus("");
     setCollectionError("");
     setRepostBusy(false);
@@ -6500,6 +6498,16 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
       currentBookReaderPage?.id || "",
     );
   }, [bookReadTocItems, bookReaderPage, currentBookReaderPage]);
+  const readingAccount = hasSession ? getStoredSession()?.sub : undefined;
+  useEffect(() => {
+    if (!isBookReadingPage || !currentBookReaderPage || !post || !readingAccount || !canLoadPublicBookFeatures(post)) return;
+    rememberReadingPlace(readingAccount, post.id, {
+      anchor: currentBookReaderPage.id,
+      title: comparableArticleTitleText(currentBookReaderPage.text),
+      current: bookReaderPageNavigation.currentIndex + 1,
+      total: bookReaderPageNavigation.total,
+    });
+  }, [isBookReadingPage, currentBookReaderPage, post, readingAccount, bookReaderPageNavigation]);
   const selectCompactChapter = (id: string) => {
     if (compactContents.current) compactContents.current.open = false;
     navigateBookReaderTarget(id);
@@ -6738,24 +6746,6 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
     };
   }, [dynamicImageViewerIndex, isDynamicDetail, post]);
 
-  useEffect(() => {
-    if (!collectionDialogOpen) {
-      return undefined;
-    }
-    const previousOverflow = document.body.style.overflow;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setCollectionDialogOpen(false);
-      }
-    };
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [collectionDialogOpen]);
 
   const discussionOwnerComments = useMemo(() => {
     if (!post) return [];
@@ -7477,106 +7467,15 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
     }
   };
 
-  const saveCollectionToFolder = async (
-    folderId: string,
-    targetFolder?: CollectionFolder,
-  ) => {
+  const toggleCollection = () => {
     if (!post) return;
     setCollectionStatus("");
-    setCollectionError("");
     if (!hasSession) {
       setCollectionError(t("detail.notices.signInToBookmark"));
       return;
     }
-    setCollectionBusy(true);
-    try {
-      const next = await switchCollection({
-        targetType: contentActionTargetType(kind),
-        slug: post.slug || post.id,
-        bookmark: true,
-        isCancel: false,
-        folderId: folderId || undefined,
-      });
-      setBookmarked(next.bookmarked);
-      setCollectionCount(next.collectionCount);
-      setCollectionRecordId(next.collectionId || "");
-      setCollectionFolderId(next.folderId || folderId || "");
-      const resolvedFolder =
-        targetFolder ||
-        collectionFolders.find(
-          (folder) => folder.id === next.folderId || folder.id === folderId,
-        );
-      setCollectionStatus(
-        next.bookmarked
-          ? t("detail.notices.bookmarkedInFolder", {
-              folder:
-                resolvedFolder?.name || t("detail.collection.defaultFolder"),
-            })
-          : t("detail.notices.bookmarkRemoved"),
-      );
-      setCollectionDialogOpen(false);
-    } catch (collectionFailure) {
-      if (isAuthenticationFailure(collectionFailure)) {
-        setHasSession(false);
-      }
-      setCollectionError(
-        localizedErrorMessage(collectionFailure, "home.collectionFailed"),
-      );
-    } finally {
-      setCollectionBusy(false);
-    }
-  };
-
-  const cancelCollection = async () => {
-    if (!post) return;
-    setCollectionStatus("");
     setCollectionError("");
-    if (!hasSession) {
-      setCollectionError(t("detail.notices.signInToBookmark"));
-      return;
-    }
-    setCollectionBusy(true);
-    try {
-      const next = await switchCollection({
-        targetType: contentActionTargetType(kind),
-        slug: post.slug || post.id,
-        bookmark: false,
-        isCancel: true,
-      });
-      setBookmarked(next.bookmarked);
-      setCollectionCount(next.collectionCount);
-      setCollectionRecordId("");
-      setCollectionFolderId("");
-      setCollectionStatus(t("detail.notices.bookmarkRemoved"));
-      setCollectionDialogOpen(false);
-    } catch (collectionFailure) {
-      if (isAuthenticationFailure(collectionFailure)) {
-        setHasSession(false);
-      }
-      setCollectionError(
-        localizedErrorMessage(collectionFailure, "home.collectionFailed"),
-      );
-    } finally {
-      setCollectionBusy(false);
-    }
-  };
-
-  const openCollectionDialog = () => {
-    setCollectionStatus("");
-    setCollectionError("");
-    if (!hasSession) {
-      setCollectionError(t("detail.notices.signInToBookmark"));
-      return;
-    }
-    setCollectionDialogOpen(true);
-  };
-
-  const toggleCollection = async () => {
-    if (bookmarked) {
-      await cancelCollection();
-      return;
-    }
-    openCollectionDialog();
+    bookmarks.toggle(post, bookmarked);
   };
 
   const toggleRepositoryLike = async () => {
@@ -7587,7 +7486,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
       setCollectionError(t("detail.notices.signInToLike"));
       return;
     }
-    setCollectionBusy(true);
+    setLikeBusy(true);
     try {
       if (post.likeSource === "reaction") {
         const result = await updateReaction({
@@ -7629,7 +7528,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
         localizedErrorMessage(likeFailure, "home.reactionFailed"),
       );
     } finally {
-      setCollectionBusy(false);
+      setLikeBusy(false);
     }
   };
 
@@ -10694,7 +10593,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
             {collectionBusy
               ? t("detail.common.syncing")
               : bookmarked
-                ? t("detail.collection.remove")
+                ? collectionText("library.active")
                 : t("detail.collection.bookmark")}
           </AnimateButton>
           <Link to={revisionActivityPath(post, objectId)}>
@@ -10720,34 +10619,6 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
     );
   };
 
-  const renderCollectionDialog = () => {
-    return (
-      <CollectionFolderDialog
-        open={collectionDialogOpen}
-        title={
-          bookmarked
-            ? t("detail.collection.changeFolder")
-            : t("detail.collection.addToFolder")
-        }
-        currentFolderId={bookmarked ? collectionFolderId : ""}
-        initialFolderId={collectionFolderId}
-        confirmLabel={
-          bookmarked
-            ? t("detail.collection.confirmChange")
-            : t("detail.collection.confirmBookmark")
-        }
-        busy={collectionBusy}
-        status={collectionStatus}
-        error={collectionError}
-        onClose={() => setCollectionDialogOpen(false)}
-        onFoldersLoaded={setCollectionFolders}
-        onConfirm={(folderId, folder) =>
-          void saveCollectionToFolder(folderId, folder)
-        }
-      />
-    );
-  };
-
   const renderCollectionAction = (
     compact = false,
     className = "",
@@ -10762,8 +10633,8 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
         ? t("detail.common.syncing")
         : t("detail.common.processing")
       : bookmarked
-        ? t("detail.collection.remove")
-        : compact
+        ? collectionText("library.active")
+        : isBookReadingPage ? collectionText("library.saveBook") : compact
           ? t("detail.collection.bookmark")
           : t("detail.collection.bookmarkContent");
     if (hasSession) {
@@ -10774,6 +10645,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
           className={activeClassName || undefined}
           disabled={collectionBusy}
           aria-pressed={bookmarked}
+          title={collectionText(bookmarked ? "library.manage" : "library.publicAction")}
           aria-label={
             typeof count === "number"
               ? t("detail.collection.actionCount", {
@@ -11567,10 +11439,10 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
                 ) : null}
                 <Link
                   className="book-detail-read-action"
-                  to={activeBookReadingPath}
+                  to={resumeBook(post.id, activeBookTitle, readingAccount)}
                 >
                   <Icon name="book" />
-                  {t("detail.book.startReading")}
+                  {readingPlace(post.id, readingAccount) ? collectionText("library.continue") : t("detail.book.startReading")}
                 </Link>
               </div>
             ) : null}
@@ -13058,6 +12930,13 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
               </aside>
             ) : null}
             <div className="detail-main">
+              {isBookReadingPage && hasSession && canLoadPublicBookFeatures(post) ? (
+                <div className="library-save-book">
+                  <WorkParticipants postID={post.id} kind="collection" disabled={collectionBusy}>
+                    {renderCollectionAction(true)}
+                  </WorkParticipants>
+                </div>
+              ) : null}
               {isBookReadingPage && (bookReaderStructure.length || currentBookReaderOutline.length) ? (
                 <details
                   className="book-reader-compact-contents"
@@ -14246,31 +14125,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
                       </strong>
                     </div>
 
-                    {bookmarked && collectionFolderId ? (
-                      <div className="detail-collection-target">
-                        {t("detail.collection.savedTo", {
-                          folder:
-                            collectionFolders.find(
-                              (folder) => folder.id === collectionFolderId,
-                            )?.name || t("detail.collection.folder"),
-                        })}
-                        {collectionRecordId ? (
-                          <span>#{collectionRecordId}</span>
-                        ) : null}
-                      </div>
-                    ) : null}
                     {renderCollectionAction(false, "collection-toggle")}
-                    {bookmarked && hasSession ? (
-                      <AnimateButton
-                        unstyled
-                        type="button"
-                        className="detail-collection-change"
-                        disabled={collectionBusy}
-                        onClick={openCollectionDialog}
-                      >
-                        {t("detail.collection.changeFolder")}
-                      </AnimateButton>
-                    ) : null}
                   </section>
                 ) : null}
                 {!isThreadLikeDetail &&
@@ -14363,7 +14218,7 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
         onSaved={applyPostMainDetail}
         onDeleted={() => navigate('/creator?view=content&type=book', { replace: true })}
       />
-      {renderCollectionDialog()}
+      {bookmarks.overlay}
       {renderReportDialog()}
       {renderDynamicImageViewer()}
     </>

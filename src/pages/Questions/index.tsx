@@ -17,7 +17,7 @@ import { formatNumber } from '@/i18n/format';
 import { useLanguage } from '@/i18n/LanguageProvider';
 import { useFeatureTranslation } from '@/i18n/useFeatureTranslation';
 import { loadHomeFeed } from '@/services/domains/activity';
-import { loadPersonalCollectionPage } from '@/services/domains/identity';
+import CollectionLibrary from '@/features/collections/CollectionLibrary';
 import { loadAnswerQuestionPage } from '@/services/domains/question';
 import type { AnswerQuestionInfo, AnswerQuestionPageInput, FeedItem } from '@/services/contracts';
 import { messageFromError } from '@/services/errors';
@@ -60,18 +60,12 @@ function QuestionsPage() {
     error,
   });
   useEffect(() => {
+    if (mode === 'saved') return;
     let cancelled = false;
     setLoading(true);
     setError('');
 
-    const loader =
-      mode === 'saved'
-        ? loadPersonalCollectionPage({ page: 1, pageSize: 60 })
-            .then((page) => {
-              const savedItems = uniqueQuestionItems(page.items);
-              return { count: savedItems.length, items: savedItems.map((item) => ({ kind: 'feed' as const, item })) };
-            })
-        : mode === 'following'
+    const loader = mode === 'following'
           ? loadHomeFeed({ mode: 'following', size: 60 })
               .then((feed) => {
                 const followedItems = uniqueQuestionItems(feed.stream);
@@ -163,20 +157,24 @@ function QuestionsPage() {
             <DirectoryModeTabs mode={mode} onChange={updateMode} ariaLabel={t('pages.question.sort')} />
           </div>
 
-          {loading ? (
-            <LoadingState variant="panel" />
-          ) : null}
-          {!loading && !error && !items.length ? (
-            <div className="state-strip">{t('directory.noResults')}</div>
-          ) : null}
+          {mode === 'saved' ? <CollectionLibrary only="question" /> : (
+            <>
+              {loading ? (
+                <LoadingState variant="panel" />
+              ) : null}
+              {!loading && !error && !items.length ? (
+                <div className="state-strip">{t('directory.noResults')}</div>
+              ) : null}
 
-          <div className="community-grid directory-stream-grid">
-            {items.map((item) => (
-              item.kind === 'feed'
-                ? <DirectoryFeedCard item={item.item} key={item.item.id} />
-                : <DirectoryQuestionCard question={item.question} key={item.question.id} />
-            ))}
-          </div>
+              <div className="community-grid directory-stream-grid">
+                {items.map((item) => (
+                  item.kind === 'feed'
+                    ? <DirectoryFeedCard item={item.item} key={item.item.id} />
+                    : <DirectoryQuestionCard question={item.question} key={item.question.id} />
+                ))}
+              </div>
+            </>
+          )}
         </article>
       </main>
     </>

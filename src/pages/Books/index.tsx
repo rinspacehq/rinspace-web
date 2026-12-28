@@ -19,8 +19,8 @@ import { useLanguage } from '@/i18n/LanguageProvider';
 import { useFeatureTranslation } from '@/i18n/useFeatureTranslation';
 import { loadHomeFeed } from '@/services/domains/activity';
 import { loadBookFeed } from '@/services/domains/book';
-import { switchCollection } from '@/services/domains/discussion';
-import { loadPersonalCollectionPage } from '@/services/domains/identity';
+import CollectionLibrary from '@/features/collections/CollectionLibrary';
+import { useBookmarkActions, useBookmarkOwner, useBookmarkUpdates, useSavedPosts } from '@/features/collections/useBookmarks';
 import type { FeedItem } from '@/services/contracts';
 import { messageFromError } from '@/services/errors';
 import { useRinPageContext } from '@/utils/rinPageContext';
@@ -94,11 +94,6 @@ function numericFeedItemId(item: Pick<FeedItem, 'id'>) {
   return Number.isInteger(value) && value > 0 ? value : null;
 }
 
-function collectionTargetRef(item: Pick<FeedItem, 'id'>) {
-  const targetId = numericFeedItemId(item);
-  return targetId ? { targetId: String(targetId) } : { slug: item.id };
-}
-
 function bookPath(item: FeedItem) {
   return contentPath('book', item.id, item.title);
 }
@@ -133,6 +128,7 @@ type BookCardProps = {
 };
 
 function BookCard({ item, isCollected, collectionBusy, onCollect }: BookCardProps) {
+  const { t: common } = useFeatureTranslation('common');
   const { t } = useFeatureTranslation('discovery');
   const { resolvedLocale } = useLanguage();
   const book = item.book;
@@ -223,10 +219,12 @@ function BookCard({ item, isCollected, collectionBusy, onCollect }: BookCardProp
               type="button"
               className={isCollected ? 'active' : ''}
               onClick={() => onCollect(item)}
+              title={common(isCollected ? 'library.manage' : 'library.publicAction')}
+              aria-pressed={isCollected}
               disabled={collectionBusy}
             >
               <Icon name={isCollected ? 'bookmark-check' : 'bookmark'} />
-              {isCollected ? t('pages.book.removeSave') : t('pages.book.save')}
+              {isCollected ? common('library.active') : t('pages.book.save')}
             </AnimateButton>
           </div>
         </div>
@@ -243,21 +241,24 @@ export default function BooksPage() {
   const [items, setItems] = useState<FeedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [collectedItems, setCollectedItems] = useState<Set<string>>(() => new Set());
-  const [collectionBusyId, setCollectionBusyId] = useState('');
+  const bookmarks = useBookmarkActions();
+  const account = useBookmarkOwner();
+  const collectedItems = useSavedPosts(mode === 'saved' ? [] : items, account);
+  useBookmarkUpdates(change => {
+    if (change?.count === undefined) return;
+    const count = change.count;
+    setItems(prev => prev.map(item => item.id === change.id ? withCollectionMetric(item, count) : item));
+  });
 
   useNoticeToasts({
     error,
   });
   useEffect(() => {
+    if (mode === 'saved') return;
     let cancelled = false;
     setLoading(true);
     setError('');
-    const loader =
-      mode === 'saved'
-        ? loadPersonalCollectionPage({ page: 1, pageSize: 100 })
-            .then((page) => uniqueBookItems(page.items))
-        : mode === 'following'
+    const loader = mode === 'following'
           ? Promise.all([
               loadHomeFeed({ mode: 'following', size: 60 }),
               loadBookFeed({ order: 'recommend', size: 36 }),
@@ -284,21 +285,6 @@ export default function BooksPage() {
       cancelled = true;
     };
   }, [mode]);
-
-  useEffect(() => {
-    let cancelled = false;
-    void loadPersonalCollectionPage({ page: 1, pageSize: 100 })
-      .then((page) => {
-        if (cancelled) return;
-        setCollectedItems(new Set(page.items.filter((item) => item.type === 'book').map((item) => item.id)));
-      })
-      .catch(() => {
-        if (!cancelled) setCollectedItems(new Set());
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useRinPageContext(
     useMemo(() => ({
@@ -332,48 +318,29 @@ export default function BooksPage() {
     setSearchParams(params);
   };
 
-  const collectBook = async (item: FeedItem) => {
-    const isCollected = collectedItems.has(item.id);
-    setCollectionBusyId(item.id);
-    setError('');
-    try {
-      const result = await switchCollection({
-        targetType: 'post',
-        ...collectionTargetRef(item),
-        bookmark: !isCollected,
-        isCancel: isCollected,
-      });
-      setCollectedItems((current) => {
-        const next = new Set(current);
-        if (result.bookmarked) next.add(item.id);
-        else next.delete(item.id);
-        return next;
-      });
-      setItems((current) =>
-        current.map((currentItem) =>
-          currentItem.id === item.id
-            ? withCollectionMetric(currentItem, result.collectionCount)
-            : currentItem,
-        ),
-      );
-    } catch (collectionError) {
-      setError(messageFromError(collectionError, 'discovery.bookCollectionFailed'));
-    } finally {
-      setCollectionBusyId('');
+  const collectBook = (item: FeedItem) => {
+    if (!account) {
+      setError(t('home.errors.signInSave'));
+      return;
     }
+    setError('');
+    bookmarks.toggle(item, collectedItems.has(item.id));
   };
 
   return (
     <>
       <Helmet title={t('pages.book.documentTitle')} />
       <SiteTopbar />
+      {bookmarks.overlay}
       <main className="community-page directory-simple-page books-page">
         <article className="panel community-board directory-stream-board directory-simple-board">
           <div className="panel-heading large directory-simple-heading">
             <h1>{t('pages.book.heading')}</h1>
             <DirectoryModeTabs mode={mode} onChange={updateMode} ariaLabel={t('pages.book.sort')} />
           </div>
-          {loading && !items.length ? (
+          {mode === 'saved' ? (
+            <CollectionLibrary only="book" />
+          ) : loading && !items.length ? (
             <LoadingState variant="strip" />
           ) : items.length ? (
           <div className="home-book-grid books-page-grid directory-stream-grid">
@@ -382,7 +349,7 @@ export default function BooksPage() {
                 item={item}
                 key={item.id}
                 isCollected={collectedItems.has(item.id)}
-                collectionBusy={collectionBusyId === item.id}
+                collectionBusy={Boolean(bookmarks.busyId)}
                 onCollect={(bookItem) => void collectBook(bookItem)}
               />
             ))}

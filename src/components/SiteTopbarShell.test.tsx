@@ -467,10 +467,12 @@ describe("SiteTopbarHost", () => {
     const menu = await screen.findByRole("button", { name: "Account menu" });
     await userEvent.click(menu);
     expect(screen.getByRole("menuitem", { name: "Profile" })).toBeTruthy();
+    const collectionItem = screen.getByRole("menuitem", { name: "My bookmarks" });
+    expect(collectionItem.getAttribute("href")).toMatch(/\?tab=collection$/);
     const walletItem = screen.getByRole("menuitem", { name: "Wallet" });
     expect(walletItem.getAttribute('href')).toBe('/wallet');
     expect(walletItem.querySelector('[data-animate-ui-icon="wallet"]')).toBeTruthy();
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Profile', 'Wallet', 'Account settings', 'Sign out']);
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Profile', 'My bookmarks', 'Wallet', 'Account settings', 'Sign out']);
     expect(
       screen.getByRole("menuitem", { name: "Account settings" }),
     ).toBeTruthy();

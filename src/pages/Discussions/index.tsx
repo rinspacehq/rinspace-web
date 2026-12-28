@@ -17,7 +17,7 @@ import { useLanguage } from '@/i18n/LanguageProvider';
 import { useFeatureTranslation } from '@/i18n/useFeatureTranslation';
 import { loadHomeFeed } from '@/services/domains/activity';
 import { loadDiscussionFeed } from '@/services/domains/discussion';
-import { loadPersonalCollectionPage } from '@/services/domains/identity';
+import CollectionLibrary from '@/features/collections/CollectionLibrary';
 import type { FeedItem, LoadDiscussionFeedInput } from '@/services/contracts';
 import { messageFromError } from '@/services/errors';
 import { useRinPageContext } from '@/utils/rinPageContext';
@@ -51,14 +51,11 @@ function DiscussionsPage() {
     error,
   });
   useEffect(() => {
+    if (mode === 'saved') return;
     let cancelled = false;
     setLoading(true);
     setError('');
-    const loader =
-      mode === 'saved'
-        ? loadPersonalCollectionPage({ page: 1, pageSize: 60 })
-            .then((page) => uniqueDiscussionItems(page.items))
-        : mode === 'following'
+    const loader = mode === 'following'
           ? loadHomeFeed({ mode: 'following', size: 60 })
               .then((feed) => uniqueDiscussionItems(feed.stream))
           : loadDiscussionFeed({ order: discussionOrderForMode(mode), size: 36 })
@@ -124,17 +121,21 @@ function DiscussionsPage() {
             <DirectoryModeTabs mode={mode} onChange={updateMode} ariaLabel={t('pages.discussion.sort')} />
           </div>
 
-          {loading ? (
-            <LoadingState variant="panel" className="loading-panel" />
-          ) : null}
-          {!loading && !error && !items.length ? (
-            <div className="state-strip">{t('directory.noResults')}</div>
-          ) : null}
-          <div className="community-grid directory-stream-grid">
-            {items.map((item) => (
-              <DirectoryFeedCard key={item.id} item={item} />
-            ))}
-          </div>
+          {mode === 'saved' ? <CollectionLibrary only="forum" /> : (
+            <>
+              {loading ? (
+                <LoadingState variant="panel" className="loading-panel" />
+              ) : null}
+              {!loading && !error && !items.length ? (
+                <div className="state-strip">{t('directory.noResults')}</div>
+              ) : null}
+              <div className="community-grid directory-stream-grid">
+                {items.map((item) => (
+                  <DirectoryFeedCard key={item.id} item={item} />
+                ))}
+              </div>
+            </>
+          )}
         </article>
       </main>
     </>

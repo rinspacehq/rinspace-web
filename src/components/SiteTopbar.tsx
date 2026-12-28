@@ -1219,6 +1219,12 @@ export default function SiteTopbar({
                       </Link>
                     </MenuItem>
                     <MenuItem asChild>
+                      <Link to={profilePath(currentProfileRouteId) + "?tab=collection"}>
+                        <Icon name="bookmark" />
+                        <span>{tNavigation("account.collections")}</span>
+                      </Link>
+                    </MenuItem>
+                    <MenuItem asChild>
                       <Link to="/wallet">
                         <AnimateWallet animateOnHover size={16} />
                         <span>{tNavigation("account.wallet")}</span>

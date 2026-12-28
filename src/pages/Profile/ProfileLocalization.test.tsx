@@ -484,6 +484,7 @@ describe('Profile localization', () => {
       </HelmetProvider>,
     );
 
+    fireEvent.click(await view.findByRole('button', { name: '批量与目录管理' }));
     await waitFor(() => {
       expect(view.container.querySelector('.collection-folder-icon-card-folder')).not.toBeNull();
     });

@@ -465,7 +465,7 @@ function MePage() {
 
                 <article className="panel me-ledger-panel">
                   <div className="panel-heading">
-                    <span>{t('me.recentCollections')}</span>
+                    <Link to={profilePath(user.username || user.id) + '?tab=collection'}>{t('me.recentCollections')}</Link>
                     <strong>{formatNumber(locale, data.collectionCount)}</strong>
                   </div>
                   <ContentLedgerList

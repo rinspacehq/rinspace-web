@@ -17,7 +17,7 @@ import { useLanguage } from '@/i18n/LanguageProvider';
 import { useFeatureTranslation } from '@/i18n/useFeatureTranslation';
 import { loadHomeFeed } from '@/services/domains/activity';
 import { loadContentFeed } from '@/services/domains/article';
-import { loadPersonalCollectionPage } from '@/services/domains/identity';
+import CollectionLibrary from '@/features/collections/CollectionLibrary';
 import type { FeedItem } from '@/services/contracts';
 import { messageFromError } from '@/services/errors';
 import { useRinPageContext } from '@/utils/rinPageContext';
@@ -50,14 +50,11 @@ function BlogPage() {
     error,
   });
   useEffect(() => {
+    if (mode === 'saved') return;
     let cancelled = false;
     setLoading(true);
     setError('');
-    const loader =
-      mode === 'saved'
-        ? loadPersonalCollectionPage({ page: 1, pageSize: 60 })
-            .then((page) => page.items.filter((item) => item.type === 'blog'))
-        : mode === 'following'
+    const loader = mode === 'following'
           ? loadHomeFeed({ mode: 'following', size: 60 })
               .then((feed) => uniqueBlogItems(feed.stream))
           : loadContentFeed({ type: 'blog', order: blogOrderForMode(mode), size: 36 })
@@ -129,18 +126,22 @@ function BlogPage() {
             <DirectoryModeTabs mode={mode} onChange={updateMode} ariaLabel={t('pages.blog.sort')} />
           </div>
 
-          {loading ? (
-            <LoadingState variant="panel" />
-          ) : null}
-          {!loading && !error && !items.length ? (
-            <div className="state-strip">{t('directory.noResults')}</div>
-          ) : null}
+          {mode === 'saved' ? <CollectionLibrary only="blog" /> : (
+            <>
+              {loading ? (
+                <LoadingState variant="panel" />
+              ) : null}
+              {!loading && !error && !items.length ? (
+                <div className="state-strip">{t('directory.noResults')}</div>
+              ) : null}
 
-          <div className="community-grid directory-stream-grid">
-            {items.map((item) => (
-              <DirectoryFeedCard item={item} key={item.id} />
-            ))}
-          </div>
+              <div className="community-grid directory-stream-grid">
+                {items.map((item) => (
+                  <DirectoryFeedCard item={item} key={item.id} />
+                ))}
+              </div>
+            </>
+          )}
         </article>
       </main>
     </>
