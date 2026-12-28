@@ -1,3 +1,4 @@
+import { cachedProfile, rememberProfile } from '@/services/profileLookup';
 import { useEffect, useMemo, useState, type FocusEvent } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -27,22 +28,6 @@ export type UserIdentityProps = {
   className?: string;
   title?: string;
 };
-
-const profilePromiseCache = new Map<string, Promise<AnswerUserInfo>>();
-
-function cachedProfile(identity: string) {
-  const key = cleanUserId(identity).toLocaleLowerCase();
-  const existing = profilePromiseCache.get(key);
-  if (existing) return existing;
-  const request = import('@/services/domains/identity')
-    .then(({ loadPersonalUserInfo }) => loadPersonalUserInfo(identity))
-    .catch((error: unknown) => {
-      profilePromiseCache.delete(key);
-      throw error;
-    });
-  profilePromiseCache.set(key, request);
-  return request;
-}
 
 function initialsFor(name: string) {
   const letters = Array.from(name.trim().replace(/\s+/g, ''));
@@ -244,7 +229,7 @@ export default function UserIdentity({
         follow_count: result.followerCount,
       };
       setProfile(nextProfile);
-      profilePromiseCache.set(cleanUserId(identity).toLocaleLowerCase(), Promise.resolve(nextProfile));
+      rememberProfile(identity, nextProfile);
     } catch (error: unknown) {
       setFollowError(messageFromError(error, 'identity.profileFollowFailed'));
     } finally {

@@ -78,7 +78,7 @@ test("localizes book reader navigation and page counts", async () => {
   });
 
   expect(view.getByRole("navigation", { name: "书籍目录" })).toBeTruthy();
-  expect(view.getByText("1 网页页")).toBeTruthy();
+  expect(view.getByText("1 页")).toBeTruthy();
   expect(view.getByText("2 目录项")).toBeTruthy();
 });
 
@@ -103,7 +103,7 @@ test("keeps an unsectioned chapter in the reader table of contents", async () =>
     </MemoryRouter>,
   );
 
-  expect(view.getByText("3 网页页")).toBeTruthy();
+  expect(view.getByText("3 页")).toBeTruthy();
   expect(view.getByText("6 目录项")).toBeTruthy();
   fireEvent.click(view.getByRole("button", { name: "Chapter 3" }));
   expect(selected).toEqual(["chapter-3"]);
@@ -125,7 +125,7 @@ test("keeps Markdown book pages whose real ids begin with page-", async () => {
     </MemoryRouter>,
   );
 
-  expect(view.getByText("2 网页页")).toBeTruthy();
+  expect(view.getByText("2 页")).toBeTruthy();
   expect(view.getByText("2 目录项")).toBeTruthy();
   expect(view.getByRole("button", { name: "Methods" })).toBeTruthy();
 });
@@ -151,7 +151,7 @@ test("keeps an unsectioned chapter in the reader table of contents", async () =>
     </MemoryRouter>,
   );
 
-  expect(view.getByText("3 网页页")).toBeTruthy();
+  expect(view.getByText("3 页")).toBeTruthy();
   expect(view.getByText("6 目录项")).toBeTruthy();
   fireEvent.click(view.getByRole("button", { name: "Chapter 3" }));
   expect(selected).toEqual(["chapter-3"]);
@@ -173,6 +173,6 @@ test("keeps Markdown book pages whose real ids begin with page-", async () => {
     </MemoryRouter>,
   );
 
-  expect(view.getByText("2 网页页")).toBeTruthy();
+  expect(view.getByText("2 页")).toBeTruthy();
   expect(view.getByRole("button", { name: "Methods" })).toBeTruthy();
 });

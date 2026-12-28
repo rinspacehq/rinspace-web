@@ -18,7 +18,7 @@ function normalizedTitleText(value: string) {
   return value.replace(/\s+/g, ' ').trim();
 }
 
-function comparableArticleTitleText(value: string) {
+export function comparableArticleTitleText(value: string) {
   return normalizedTitleText(value).replace(
     /\\([\\`*_{}\[\]()#+\-.!<>|:\/])/g,
     '$1',
@@ -53,9 +53,9 @@ function isLeadingContent(element: Element, root: Element) {
   return current === root;
 }
 
-export function removeMatchingArticleDocumentTitle(document: Document, title: string) {
+export function removeMatchingArticleDocumentTitle(document: Document, title: string, requireMatch = false) {
   const documentTitle = document.body.querySelector('.rin-doc-title');
-  if (documentTitle && isLeadingContent(documentTitle, document.body)) {
+  if (!requireMatch && documentTitle && isLeadingContent(documentTitle, document.body)) {
     documentTitle.remove();
     return;
   }

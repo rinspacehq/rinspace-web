@@ -13,6 +13,7 @@ import {
   bookReaderPageOutlineItems,
   bookReaderPageCounts,
   bookReaderStructureItems,
+  displayBookToc,
   rinWriterTocItems,
 } from "./index";
 
@@ -100,7 +101,7 @@ test("reports web pages, TOC nodes and PDF pages as separate numbers", async () 
       .querySelector("[data-rin-reader-pdf-pages]")
       ?.getAttribute("data-rin-reader-pdf-pages"),
   ).toBe("320");
-  expect(view.getByText("2 网页页")).toBeTruthy();
+  expect(view.getByText("2 页")).toBeTruthy();
   expect(view.getByText("3 目录项")).toBeTruthy();
   expect(view.getByText("PDF 320 页")).toBeTruthy();
 });
@@ -121,7 +122,7 @@ test("hides the PDF page count when the book metadata records none", async () =>
   const navigation = view.getByRole("navigation", { name: "书籍目录" });
   expect(navigation.querySelector("[data-rin-reader-pdf-pages]")).toBeNull();
   expect(navigation.textContent).not.toContain("PDF");
-  expect(view.getByText("2 网页页")).toBeTruthy();
+  expect(view.getByText("2 页")).toBeTruthy();
 });
 
 test("counts web pages from reader pages and ignores unusable PDF metadata", () => {
@@ -154,7 +155,7 @@ test("uses canonical pageCount instead of guessing from outline headings", async
       />
     </MemoryRouter>,
   );
-  expect(view.getByText("4 网页页")).toBeTruthy();
+  expect(view.getByText("4 页")).toBeTruthy();
   expect(bookReaderPageCounts(readerTocItems, undefined, 4).webPages).toBe(4);
   expect(
     bookReaderPageCounts(readerTocItems, undefined, Number.NaN).webPages,
@@ -437,4 +438,27 @@ test("preserves final renderer document content, labels and reference identities
   ]);
   expect(output?.querySelector(".rin-ref-clever")).toBeNull();
   expect(output?.querySelector(".katex")).toBeNull();
+});
+
+test("retains authored book headings but removes inert renderer navigation", () => {
+  const html = '<h1>Title</h1><aside class="rin-book-navigation"><a>Next</a></aside>';
+  const view = render(<MemoryRouter><RinWriterArticle html={html} title="Title" serverFinal removeGeneratedToc /></MemoryRouter>);
+  expect(view.container.querySelector("h1")?.textContent).toBe("Title");
+  expect(view.container.querySelector(".rin-book-navigation")).toBeNull();
+});
+
+test("only removes the matching leading article title from a final render", () => {
+  const html = '<article><h1>Title</h1><p>body</p><h1>Title</h1></article>';
+  const view = render(<MemoryRouter><RinWriterArticle html={html} title="Title" serverFinal /></MemoryRouter>);
+  expect(view.container.querySelectorAll("h1").length).toBe(1);
+  expect(view.container.querySelector("p + h1")).toBeTruthy();
+});
+
+test("collapses only a matching first heading on a Markdown page", () => {
+  const page = { id: "rin-md-0123456789abcdef01234567", text: "01\\-Intro", level: 2 as const };
+  const heading = { id: "rin-md-intro", text: "01-Intro", level: 3 as const };
+  const other = { ...page, id: "rin-md-0123456789abcdef01234568" };
+  const items = displayBookToc([page, heading, ...readerTocItems, heading, other]);
+  expect(items.map(({ id }) => id)).toEqual([page.id, ...readerTocItems.map(item => item.id), heading.id, other.id]);
+  expect(items[0].text).toBe("01-Intro");
 });

@@ -1,3 +1,4 @@
+import { wikiPlainTextFromHtml } from '@/utils/wikiLinks';
 import { AnimateButton, Icon, useNoticeToasts } from 'components/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert } from '@/components/ui/compat';
@@ -260,7 +261,7 @@ function TagsPage() {
                   </Link>
                 </h2>
                 <p className="stream-excerpt">
-                  {tag.usageExcerpt || tag.description || tag.slugName}
+                  {wikiPlainTextFromHtml(tag.usageExcerpt || '') || wikiPlainTextFromHtml(tag.description || '') || tag.slugName}
                 </p>
                 <div className="stream-footer">
                   <div className="stream-metrics">

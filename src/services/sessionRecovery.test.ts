@@ -33,6 +33,26 @@ describe("managed session recovery interceptor", () => {
     window.fetch = originalFetch;
   });
 
+  it.each([
+    ["books/81/read?section=a", 404], ["content/81", 404],
+    ["content/81/publication-progress", 403],
+  ] as const)("replays a masked owner read once after renewal: %s", async (path, status) => {
+    const phone = await install();
+    base.mockResolvedValueOnce(jsonResponse(status)).mockResolvedValueOnce(jsonResponse(200));
+    expect((await window.fetch(apiBase + "/" + path)).status).toBe(200);
+    expect(phone.refreshManagedSession).toHaveBeenCalledTimes(1);
+    expect(base).toHaveBeenCalledTimes(2);
+  });
+
+  it("never replays writes or unrelated permission failures", async () => {
+    const phone = await install();
+    base.mockResolvedValue(jsonResponse(404));
+    await window.fetch(apiBase + "/content/81", { method: "PUT" });
+    await window.fetch(apiBase + "/books/81/reviews");
+    expect(base).toHaveBeenCalledTimes(2);
+    expect(phone.refreshManagedSession).not.toHaveBeenCalled();
+  });
+
   async function install() {
     const phoneAuth = await import("./phoneAuth");
     const { installManagedSessionRecovery } = await import("./sessionRecovery");

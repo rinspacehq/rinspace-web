@@ -24,9 +24,9 @@ describe('useContentReadEvent', () => {
     expect(recordContentRead).toHaveBeenCalledTimes(1);
   });
 
-  it('ignores content types outside the shared readable configuration', () => {
+  it.each(['question', 'discussion', 'dynamic', 'forum', 'status'])('skips unsupported %s reads', (type) => {
     renderHook(() => useContentReadEvent({
-      target: { id: 9, slug: 'question-9', type: 'question' },
+      target: { id: 9, slug: 'question-9', type },
       onReadCount: vi.fn(),
     }));
     expect(recordContentRead).not.toHaveBeenCalled();

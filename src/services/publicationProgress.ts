@@ -339,6 +339,8 @@ export function parsePublicationProgress(
   };
 }
 
+class PublicationAccessError extends Error {}
+
 export async function fetchPublicationProgress(
   contentRef: string,
   signal?: AbortSignal,
@@ -355,6 +357,8 @@ export async function fetchPublicationProgress(
     { method: "GET", headers, signal },
   );
   if (response.status === 204) return null;
+  if ([401, 403, 404].includes(response.status))
+    throw new PublicationAccessError("publication progress is unavailable");
   if (!response.ok)
     throw new Error(`publication progress request failed (${response.status})`);
   const payload: unknown = await response.json();
@@ -461,6 +465,11 @@ export class PublicationProgressPoller {
         controller.signal.aborted
       )
         return;
+      if (error instanceof PublicationAccessError) {
+        this.onProgress(null);
+        this.stop();
+        return;
+      }
       this.onTransientError(
         error instanceof Error
           ? error
