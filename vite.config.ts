@@ -34,6 +34,8 @@ export default defineConfig(({ mode }) => {
   return {
     base,
     plugins: [react(), tailwindcss(), craCompatManifest()],
+    // Locale loaders consume the default object. Per-key exports duplicate the dictionary in lazy chunks.
+    json: { namedExports: false },
     resolve: {
       alias: {
         'react-bootstrap': path.resolve(__dirname, 'src/components/ui/compat.tsx'),
