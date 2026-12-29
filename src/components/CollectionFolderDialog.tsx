@@ -4,6 +4,7 @@ import { Check, Folder, Trash2, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { createCollectionFolder, loadCollectionFolderPage } from '@/services/domains/identity';
 import type { CollectionFolderPage } from '@/services/contracts';
+import { useAccountKey } from '@/features/identity/useAccountKey';
 import { collectionPath, notifyBookmarks } from '@/features/collections/collectionState';
 import '@/features/collections/library.css';
 
@@ -29,6 +30,7 @@ export default function CollectionFolderDialog({
   parentId,
 }: Props) {
   const { t } = useTranslation('common');
+  const owner = useAccountKey();
   const dialog = useRef<HTMLDialogElement>(null);
   const [page, setPage] = useState<CollectionFolderPage>();
   const [failed, setFailed] = useState(false);
@@ -39,6 +41,18 @@ export default function CollectionFolderDialog({
   const [createFailed, setCreateFailed] = useState(false);
   const locked = busy || creating;
   const location = page?.locations?.find((entry) => entry.postId === postId);
+  const active = page?.states?.find((entry) => entry.postId === postId)?.active;
+  const remove = (folderId: string) => (
+    <button
+      type="button"
+      className="library-remove"
+      disabled={locked}
+      onClick={() => onRemove?.(folderId)}
+    >
+      <Trash2 size={16} />
+      {t('library.remove')}
+    </button>
+  );
 
   useEffect(() => {
     const el = dialog.current!;
@@ -47,16 +61,26 @@ export default function CollectionFolderDialog({
   }, []);
   useEffect(() => {
     const controller = new AbortController();
+    setPage(undefined);
     setFailed(false);
     void loadCollectionFolderPage({ view: 'picker', ids: postId ? [postId] : [], signal: controller.signal })
       .then((value) => {
-        if (!controller.signal.aborted) setPage(value);
+        if (controller.signal.aborted) return;
+        if (!owner || !value.canManage || value.ownerUid !== owner) {
+          setFailed(true);
+          return;
+        }
+        if (postId && !value.locations?.some((entry) => entry.postId === postId)) {
+          // The work may have been removed in another tab while opening the dialog.
+          notifyBookmarks();
+        }
+        setPage(value);
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true);
       });
     return () => controller.abort();
-  }, [postId, version]);
+  }, [postId, version, owner]);
 
   const folders = page?.folders || [];
   const targets = folders
@@ -111,7 +135,7 @@ export default function CollectionFolderDialog({
         ) : !page ? (
           <p role="status">{t('library.loading')}</p>
         ) : postId && !location ? (
-          <p role="alert">{t('library.locationError')}</p>
+          active ? remove(page.defaultId) : <p role="alert">{t('library.locationError')}</p>
         ) : (
           <>
             {location && (
@@ -166,17 +190,7 @@ export default function CollectionFolderDialog({
                 {t(location ? 'library.newMove' : 'library.createOnly')}
               </button>
             </form>
-            {location && (
-              <button
-                type="button"
-                className="library-remove"
-                disabled={locked}
-                onClick={() => onRemove?.(location.folderId)}
-              >
-                <Trash2 size={16} />
-                {t('library.remove')}
-              </button>
-            )}
+            {location && remove(location.folderId)}
           </>
         )}
         {(createFailed || error) && <p role="alert">{error || t('library.error')}</p>}

@@ -43,7 +43,7 @@ import { loadBookFeed } from '@/services/domains/book';
 import { followTarget, likePost, recordContentShare } from '@/services/domains/discussion';
 import { cachedProfile } from '@/services/profileLookup';
 import CollectionLibrary from '@/features/collections/CollectionLibrary';
-import { useBookmarkActions, useBookmarkUpdates, useSavedPosts } from '@/features/collections/useBookmarks';
+import { useBookmarkActions, useSavedPosts } from '@/features/collections/useBookmarks';
 import { loadFollowingTags, loadTagActivity } from '@/services/domains/tag';
 import { loadRinspaceOpenSourceStars } from '@/services/githubStars';
 import { loadSponsorSupporters, type SponsorSupporter } from '@/services/sponsor';
@@ -1200,20 +1200,10 @@ function HomePage() {
       ),
     [homeFeed],
   );
-  const collectedItems = useSavedPosts([...visibleStream, ...bookItems, ...tagActivityItems], user?.id);
-  useBookmarkUpdates(change => {
-    if (!change) return;
-    const updateItem = (item: FeedItem) => item.id === change.id
-      ? { ...item, favoriteCount: change.count ?? item.favoriteCount, collectionActive: change.active }
-      : item;
-    setBookItems(items => items.map(updateItem));
-    setTagActivityItems(items => items.map(updateItem));
-    setHomeFeed(current => ({
-      ...current,
-      featuredBlog: updateItem(current.featuredBlog),
-      stream: current.stream.map(updateItem),
-    }));
-  });
+  const collectedItems = useSavedPosts(
+    [...visibleStream, ...bookItems, ...tagActivityItems].filter((item) => isSocialTargetType(item.type)),
+    bookmarks.owner,
+  );
   const visibleTagActivityItems = useMemo(
     () =>
       tagActivityItems.filter(
@@ -1975,13 +1965,13 @@ function HomePage() {
 
   const collectItem = (item: FeedItem) => {
     if (!isSocialTargetType(item.type)) return;
-    if (!user) {
+    if (!bookmarks.owner) {
       setError(t('home.errors.signInSave'));
       return;
     }
     setError('');
     setStatus('');
-    bookmarks.toggle(item, collectedItems.has(item.id) || Boolean(item.collectionActive));
+    bookmarks.toggle(item, collectedItems.has(item.id));
   };
 
   const shareItem = async (item: FeedItem) => {
@@ -2172,7 +2162,7 @@ function HomePage() {
 
   const renderSocialActions = (item: FeedItem) => {
     if (!isSocialTargetType(item.type)) return null;
-    const isCollected = collectedItems.has(item.id) || Boolean(item.collectionActive);
+    const isCollected = collectedItems.has(item.id);
     const reaction = dynamicReactionStates[item.id] || {
       count: item.likeCount || 0,
       isActive: Boolean(item.liked),
@@ -2199,7 +2189,7 @@ function HomePage() {
           icon={isCollected ? 'bookmark-check' : 'bookmark'}
           label={isCollected ? collectionText('library.active') : t('home.actions.save')}
           preview={workPreview(item, 'collection')}
-          value={item.favoriteCount ?? 0}
+          value={collectedItems.count(item.id) ?? item.favoriteCount ?? 0}
           active={isCollected}
           toggle
           disabled={busy || !!bookmarks.busyId}
@@ -2350,7 +2340,7 @@ function HomePage() {
     const readMetric = footerMetrics[2];
     const itemTags = tagsFor(item);
     const hasRated = Boolean(item.bookRating?.myReview);
-    const isCollected = collectedItems.has(item.id) || Boolean(item.collectionActive);
+    const isCollected = collectedItems.has(item.id);
     const reaction = dynamicReactionStates[item.id] || {
       count: item.likeCount || 0,
       isActive: Boolean(item.liked),
@@ -2456,7 +2446,7 @@ function HomePage() {
               icon={isCollected ? 'bookmark-check' : 'bookmark'}
               label={isCollected ? collectionText('library.active') : t('home.actions.save')}
               preview={workPreview(item, 'collection')}
-              value={item.favoriteCount ?? 0}
+              value={collectedItems.count(item.id) ?? item.favoriteCount ?? 0}
               active={isCollected}
               toggle
               disabled={busy || !!bookmarks.busyId}

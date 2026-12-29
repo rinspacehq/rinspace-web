@@ -21,7 +21,7 @@ import { useFeatureTranslation } from '@/i18n/useFeatureTranslation';
 import { loadHomeFeed } from '@/services/domains/activity';
 import { loadBookFeed } from '@/services/domains/book';
 import CollectionLibrary from '@/features/collections/CollectionLibrary';
-import { useBookmarkActions, useBookmarkOwner, useBookmarkUpdates, useSavedPosts } from '@/features/collections/useBookmarks';
+import { useBookmarkActions, useSavedPosts } from '@/features/collections/useBookmarks';
 import type { FeedItem } from '@/services/contracts';
 import { useRinPageContext } from '@/utils/rinPageContext';
 import { contentPath, profilePath as routeProfilePath } from '@/utils/routes';
@@ -111,13 +111,6 @@ async function loadDirectory(mode: DirectoryMode, page: number, size: number) {
 
 function bookOrderForMode(mode: DirectoryMode) {
   return mode === 'latest' ? 'newest' : 'hot';
-}
-
-function withCollectionMetric(item: FeedItem, collectionCount: number): FeedItem {
-  return {
-    ...item,
-    favoriteCount: collectionCount,
-  };
 }
 
 type BookCardProps = {
@@ -239,16 +232,10 @@ export default function BooksPage() {
   const { resolvedLocale } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const mode = normalizeDirectoryMode(searchParams.get('mode') || searchParams.get('order'));
-  const { items, loading, error, more, failed, next, setItems, setError } = useDirectoryPages(mode, loadDirectory, 'book');
+  const { items, loading, error, more, failed, next, setError } = useDirectoryPages(mode, loadDirectory, 'book');
   const bookmarks = useBookmarkActions();
-  const account = useBookmarkOwner();
+  const account = bookmarks.owner;
   const collectedItems = useSavedPosts(mode === 'saved' ? [] : items, account);
-  useBookmarkUpdates(change => {
-    if (change?.count === undefined) return;
-    const count = change.count;
-    setItems(prev => prev.map(item => item.id === change.id ? withCollectionMetric(item, count) : item));
-  });
-
   useNoticeToasts({
     error,
   });
