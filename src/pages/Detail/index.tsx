@@ -57,7 +57,7 @@ import CodeMirrorEditor, {
   type CodeMirrorEditorHandle,
   type CodeMirrorSelection,
 } from "@/components/CodeMirrorEditor";
-import { useBookmarkActions, useBookmarkUpdates } from "@/features/collections/useBookmarks";
+import { useBookmarkActions, useSavedPosts } from "@/features/collections/useBookmarks";
 import { useReadingPlaces } from "@/features/collections/useReadingPlaces";
 import { readingPlace, rememberReadingPlace, resumeBook } from "@/features/collections/collectionState";
 import CultivationBadge from "@/components/CultivationBadge";
@@ -151,7 +151,6 @@ import {
   updateComment,
 } from "@/services/domains/discussion";
 import {
-  loadCollectionFolderPage,
   loadCurrentUserInfo,
   loadPersonalRankPage,
   loadPersonalUserInfo,
@@ -4603,7 +4602,16 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
   const { t } = useFeatureTranslation("reader");
   const locale = useResolvedLocale();
   const announcementAccess = useAnnouncementAccess(kind === "announcement");
-  const [collectionCount, setCollectionCount] = useState<number | null>(null);
+  const [initialCollectionCount, setCollectionCount] = useState<number | null>(null);
+  const [post, setPost] = useState<PostDetail | null>(null);
+  const [hasSession, setHasSession] = useState(() =>
+    Boolean(getStoredSession()),
+  );
+  const bookmarks = useBookmarkActions();
+  const { t: collectionText } = useFeatureTranslation("common");
+  const savedPosts = useSavedPosts(post ? [post] : [], hasSession ? bookmarks.owner : undefined);
+  const bookmarked = !!post && savedPosts.has(post.id);
+  const collectionCount = (post && savedPosts.count(post.id)) ?? initialCollectionCount;
   const localizedInteractionText = useCallback(
     (item: PostDetail, isAnnouncement: boolean) => {
       const parts: string[] = [
@@ -4661,7 +4669,6 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
   const contentRef = postId || slug;
   const isBookReadingRoute = kind === "book" && view === "read";
   const isBlogTypographyTest = kind === "blog" && variant === "typographyTest";
-  const [post, setPost] = useState<PostDetail | null>(null);
   const [publicationProgress, setPublicationProgress] =
     useState<PublicationProgress | null>(null);
   const [question, setQuestion] = useState<QuestionDetail | null>(null);
@@ -4701,9 +4708,6 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
   const [answerError, setAnswerError] = useState("");
   const [submittingAnswer, setSubmittingAnswer] = useState(false);
   const [quickEditOpen, setQuickEditOpen] = useState(false);
-  const [hasSession, setHasSession] = useState(() =>
-    Boolean(getStoredSession()),
-  );
   const [sessionRevision, setSessionRevision] = useState(0);
   const [currentUser, setCurrentUser] = useState<DetailCurrentUser | null>(
     null,
@@ -4826,33 +4830,8 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
   const [commentDeleteConfirmId, setCommentDeleteConfirmId] = useState<
     number | null
   >(null);
-  const [bookmarked, setBookmarked] = useState(false);
   const [likeActive, setLikeActive] = useState(false);
   const [likeCount, setLikeCount] = useState<number | null>(null);
-  const bookmarks = useBookmarkActions();
-  const { t: collectionText } = useFeatureTranslation("common");
-  const bookmarkRequest = useRef<AbortController | null>(null);
-  useEffect(() => () => bookmarkRequest.current?.abort(), [currentUser?.id, post?.id]);
-  useBookmarkUpdates((change) => {
-    if (!currentUser || !post || (change && change.id !== post.id)) return;
-    bookmarkRequest.current?.abort();
-    if (!change) {
-      const controller = new AbortController();
-      bookmarkRequest.current = controller;
-      void loadCollectionFolderPage({ view: "locations", ids: [post.id], signal: controller.signal })
-        .then((page) => {
-          if (!controller.signal.aborted) {
-            setBookmarked(!!page.locations?.some((entry) => entry.postId === post.id));
-          }
-        })
-        .catch(() => {
-          // Retain the last confirmed state if the library is temporarily unavailable.
-        });
-      return;
-    }
-    setBookmarked(change.active);
-    if (change.count !== undefined) setCollectionCount(change.count);
-  });
   const [likeBusy, setLikeBusy] = useState(false);
   const collectionBusy = likeBusy || !!bookmarks.busyId;
   const [collectionStatus, setCollectionStatus] = useState("");
@@ -5152,13 +5131,11 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
   const applyQuestionMainDetail = (detail: QuestionDetail) => {
     setQuestion(detail);
     setPost(detail.question);
-    setBookmarked(detail.question.collected);
     setCollectionCount(collectionCountHint(detail.question));
   };
 
   const applyPostMainDetail = (detail: PostDetail) => {
     setPost(detail);
-    setBookmarked(detail.collected);
     setCollectionCount(collectionCountHint(detail));
     setLikeActive(Boolean(detail.liked));
     setLikeCount(
@@ -5250,7 +5227,6 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
     setEditingCommentId(null);
     setCommentEditDraft("");
     setCommentDeleteConfirmId(null);
-    setBookmarked(false);
     setLikeActive(false);
     setLikeCount(null);
     setCollectionCount(null);
@@ -7232,7 +7208,6 @@ function DetailPage({ kind, view = "overview", variant }: DetailPageProps) {
     if (!post || question) return null;
     const updated = await loadContentDetail(post.slug || slug);
     setPost(updated);
-    setBookmarked(updated.collected);
     setCollectionCount(collectionCountHint(updated));
     await loadPostCommentThread(updated);
     return updated;

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { switchCollection } from '@/services/domains/discussion';
@@ -98,6 +98,65 @@ afterEach(() => {
   localStorage.clear();
 });
 
+describe('viewer bookmark state', () => {
+  const saved = { ...result, states: [{ postId: book.id, active: true, count: 2 }] };
+  const removed = { ...result, states: [{ postId: book.id, active: false, count: 1 }] };
+
+  it('uses membership and count independently, even with a stale location and feed flag', async () => {
+    vi.mocked(loadCollectionFolderPage).mockResolvedValue(removed);
+    const stale = { ...book, collectionActive: true, favoriteCount: 2 };
+    const { result: state } = renderHook(() => useSavedPosts([stale], '42'));
+    await waitFor(() => expect(state.current.count(book.id)).toBe(1));
+    expect(state.current.has(book.id)).toBe(false);
+    vi.mocked(loadCollectionFolderPage).mockResolvedValue({ ...saved, locations: [] });
+    act(() => window.dispatchEvent(new StorageEvent('storage', { key: 'rin:collection-changed' })));
+    await waitFor(() => expect(state.current.has(book.id)).toBe(true));
+    expect(state.current.count(book.id)).toBe(2);
+    vi.mocked(loadCollectionFolderPage).mockResolvedValue(removed);
+    act(() => notifyBookmarks());
+    await waitFor(() => expect(state.current.has(book.id)).toBe(false));
+  });
+
+  it('rejects an older response after a removal, keeping the confirmed count when refresh fails', async () => {
+    let resolve!: (page: CollectionFolderPage) => void;
+    vi.mocked(loadCollectionFolderPage)
+      .mockReturnValueOnce(new Promise((done) => { resolve = done; }))
+      .mockRejectedValue(new Error('offline'));
+    const { result: state } = renderHook(() => useSavedPosts([book], '42'));
+    act(() => notifyBookmarks({ id: book.id, active: false, count: 0 }));
+    await act(async () => resolve(saved));
+    expect(state.current.has(book.id)).toBe(false);
+    expect(state.current.count(book.id)).toBe(0);
+  });
+
+  it('drops the previous account immediately and rejects responses for another owner', async () => {
+    vi.mocked(loadCollectionFolderPage).mockResolvedValue(saved);
+    const { result: state, rerender } = renderHook(
+      ({ owner }: { owner?: string }) => useSavedPosts([book], owner),
+      { initialProps: { owner: '42' } as { owner?: string } },
+    );
+    await waitFor(() => expect(state.current.has(book.id)).toBe(true));
+    localStorage.setItem('rinspace-auth-hint', JSON.stringify({ sub: '43' }));
+    await act(async () => rerender({ owner: '43' }));
+    expect(state.current.has(book.id)).toBe(false);
+    expect(state.current.count(book.id)).toBeUndefined();
+    localStorage.clear();
+    rerender({});
+    act(() => notifyBookmarks({ id: book.id, active: true }));
+    expect(state.current.has(book.id)).toBe(false);
+    expect(loadCollectionFolderPage).toHaveBeenCalledTimes(2);
+  });
+
+  it('batches unique card IDs and ignores other IDs in a response', async () => {
+    const items = Array.from({ length: 101 }, (_, n) => ({ id: String(n + 1) }));
+    vi.mocked(loadCollectionFolderPage).mockResolvedValue(saved);
+    const { result: state } = renderHook(() => useSavedPosts([...items, ...items], '42'));
+    await waitFor(() => expect(loadCollectionFolderPage).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(loadCollectionFolderPage).mock.calls.map(([q]) => q?.ids?.length)).toEqual([100, 1]);
+    expect(state.current.has(book.id)).toBe(false);
+  });
+});
+
 describe('collection library', () => {
   it('saves with one click, shows immediate feedback and undoes without a picker', async () => {
     vi.mocked(loadCollectionFolderPage).mockResolvedValueOnce({ ...result, locations: [] });
@@ -115,6 +174,28 @@ describe('collection library', () => {
       expect.objectContaining({ isCancel: true, bookmark: false }),
     );
     expect(screen.getByText('save')).toBeTruthy();
+  });
+
+  it('can remove a confirmed watch even if its folder record is missing', async () => {
+    vi.mocked(loadCollectionFolderPage).mockResolvedValue({
+      ...result, locations: [], states: [{ postId: book.id, active: true, count: 1 }],
+    });
+    render(<Control />);
+    fireEvent.click(await screen.findByText('edit'));
+    fireEvent.click(await screen.findByText('取消收藏'));
+    expect(switchCollection).toHaveBeenCalledWith(
+      expect.objectContaining({ targetId: book.id, bookmark: false, isCancel: true }),
+    );
+  });
+
+  it('does not expose a folder picker from another account', async () => {
+    vi.mocked(loadCollectionFolderPage).mockResolvedValueOnce(result)
+      .mockResolvedValue({ ...result, ownerUid: 'another-reader' });
+    render(<Control />);
+    fireEvent.click(await screen.findByText('edit'));
+    await screen.findByText('重试');
+    expect(screen.queryByText('默认收藏 / 几何')).toBeNull();
+    expect(screen.queryByText('取消收藏')).toBeNull();
   });
 
   it('opens a saved item without removing it, moves and undoes with no social toggle', async () => {

@@ -38,51 +38,70 @@ export function useBookmarkUpdates(fn: (change?: BookmarkChange) => void) {
   }, []);
 }
 
-// Resolve the visible records, including those older than the first collection page.
-export function useSavedPosts(items: BookmarkTarget[], account: string | undefined) {
+type SavedState = Pick<BookmarkChange, 'active' | 'count'>;
+
+// Keep one owner-scoped answer for the icon, the action and the counter.
+// The feed is cacheable and may have been loaded before a removal or a login.
+export function useSavedPosts(items: Pick<BookmarkTarget, 'id'>[], account: string | undefined) {
   const ids = Array.from(new Set(items.map((item) => item.id).filter((id) => /^\d+$/.test(id))))
     .sort()
     .join(',');
-  const [saved, setSaved] = useState<Set<string>>(new Set());
+  const [snapshot, setSnapshot] = useState<{ owner: string; byId: Map<string, SavedState> }>();
   const [revision, refresh] = useState(0);
+  const request = useRef<AbortController | undefined>(undefined);
   useBookmarkUpdates((change) => {
-    if (!change) {
-      refresh((v) => v + 1);
-      return;
+    if (!account || account !== getStoredSession()?.sub) return;
+    request.current?.abort();
+    if (change) {
+      setSnapshot((prev) => {
+        const byId = new Map(prev?.owner === account ? prev.byId : undefined);
+        byId.set(change.id, { active: change.active, count: change.count ?? byId.get(change.id)?.count });
+        return { owner: account, byId };
+      });
     }
-    setSaved((prev) => {
-      const next = new Set(prev);
-      if (change.active) next.add(change.id);
-      else next.delete(change.id);
-      return next;
-    });
     refresh((v) => v + 1);
   });
   useEffect(() => {
-    setSaved(new Set());
-  }, [account]);
-  useEffect(() => {
-    if (!account || !ids) return;
+    if (!account || !ids) {
+      setSnapshot(undefined);
+      return;
+    }
     const ctrl = new AbortController();
-    async function load() {
-      const savedIds = new Set<string>();
+    request.current = ctrl;
+    async function load(owner: string) {
+      const byId = new Map<string, SavedState>();
       const list = ids.split(',');
       for (let n = 0; n < list.length; n += 100) {
+        const batch = list.slice(n, n + 100);
         const page = await loadCollectionFolderPage({
           view: 'locations',
-          ids: list.slice(n, n + 100),
+          ids: batch,
           signal: ctrl.signal,
         });
-        if (ctrl.signal.aborted) return;
-        page.locations?.forEach((entry) => savedIds.add(entry.postId));
+        if (ctrl.signal.aborted || getStoredSession()?.sub !== owner) return;
+        if (!page.canManage || page.ownerUid !== owner) return;
+        if (page.states) {
+          for (const state of page.states) {
+            if (batch.includes(state.postId)) byId.set(state.postId, state);
+          }
+        } else {
+          // Compatible with the original locations response during a rolling upgrade.
+          for (const entry of page.locations ?? []) {
+            if (batch.includes(entry.postId)) byId.set(entry.postId, { active: true });
+          }
+        }
       }
-      setSaved(savedIds);
+      setSnapshot({ owner, byId });
     }
-    // A transient failure must not clear already known bookmarks.
-    void load().catch(() => undefined);
+    // A transient failure must not clear this owner's last confirmed state.
+    void load(account).catch(() => undefined);
     return () => ctrl.abort();
   }, [ids, account, revision]);
-  return saved;
+  const states = snapshot?.owner === account ? snapshot?.byId : undefined;
+  return {
+    has: (id: string) => states?.get(id)?.active === true,
+    count: (id: string) => states?.get(id)?.count,
+  };
 }
 
 type Notice = { text: string; item?: BookmarkTarget; undo?: () => Promise<void> };
@@ -108,7 +127,7 @@ export function useBookmarkActions() {
 
   const run = useCallback(
     async (item: BookmarkTarget, work: () => Promise<void>) => {
-      if (pending.current || getStoredSession()?.sub !== scope) return;
+      if (!scope || pending.current || getStoredSession()?.sub !== scope) return;
       pending.current = true;
       setBusyId(item.id);
       setFailure('');
@@ -147,7 +166,7 @@ export function useBookmarkActions() {
   }
 
   const manage = (item: BookmarkTarget) => {
-    if (pending.current || getStoredSession()?.sub !== scope) return;
+    if (!scope || pending.current || getStoredSession()?.sub !== scope) return;
     setNotice(undefined);
     setFailure('');
     setEditing(item);
@@ -172,14 +191,14 @@ export function useBookmarkActions() {
         void run(editing, async () => {
           await moveCollectionItem({ collectionId, folderId });
           if (getStoredSession()?.sub !== scope) return;
-          notifyBookmarks({ id: editing.id, active: true });
+          notifyBookmarks();
           setNotice({
             text: t('library.moved', { name }),
             undo: () =>
               run(editing, async () => {
                 await moveCollectionItem({ collectionId, folderId: from });
                 if (getStoredSession()?.sub !== scope) return;
-                notifyBookmarks({ id: editing.id, active: true });
+                notifyBookmarks();
                 setNotice({ text: t('library.restored') });
               }),
           });
@@ -210,5 +229,5 @@ export function useBookmarkActions() {
       document.body,
     )
   ) : null;
-  return { toggle, manage, overlay, busyId, editing };
+  return { toggle, manage, overlay, busyId, editing, owner: scope };
 }

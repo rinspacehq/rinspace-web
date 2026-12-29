@@ -2533,6 +2533,7 @@ export type CollectionFolderPage = {
   totalCount?: number;
   bookCount?: number;
   locations?: CollectionLocation[];
+  states?: { postId: string; active: boolean; count: number }[];
   ownerUserId: string;
   ownerUid: string;
   canManage: boolean;
@@ -4721,6 +4722,12 @@ function parseCollectionFolderPage(
   return {
     totalCount: typeof value.totalCount === "number" ? value.totalCount : undefined,
     bookCount: typeof value.bookCount === "number" ? value.bookCount : undefined,
+    states: Array.isArray(value.states)
+      ? value.states.filter((row): row is { postId: string; active: boolean; count: number } =>
+          isRecord(row) && typeof row.postId === "string" &&
+          typeof row.active === "boolean" && typeof row.count === "number" &&
+          Number.isSafeInteger(row.count) && row.count >= 0)
+      : undefined,
     locations: Array.isArray(value.locations)
       ? value.locations.filter((row): row is CollectionLocation =>
           isRecord(row) && typeof row.postId === "string" &&
